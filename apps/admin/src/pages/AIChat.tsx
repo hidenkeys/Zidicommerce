@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { apiGet, apiPost } from "../api/client";
 import { useAuth } from "../auth";
-import { Card, EmptyState, Flash, Page } from "../components/ui";
+import { Card, EmptyState, Flash, LoadingState, Page } from "../components/ui";
 
 type Row = Record<string, unknown>;
 type Organization = Row & { id: string; name?: string };
@@ -119,7 +119,7 @@ export function AIChatPage() {
       <div className="ai-workspace-controls">
         <Card className="ai-session">
           <h3>Test context</h3>
-          {loading ? <p className="muted">Loading...</p> : null}
+          {loading ? <LoadingState label="Loading test context" detail="" /> : null}
           <div className="form-grid">
             <label className="full">Organization
               <select value={organizationID} onChange={(event) => setOrganizationID(event.target.value)} disabled={user.role !== "platform_admin"}>

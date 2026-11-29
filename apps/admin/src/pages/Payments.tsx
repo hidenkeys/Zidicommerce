@@ -95,7 +95,7 @@ export function PaymentsPage() {
             <option value="live">Live</option>
           </select>
         </label>
-        <div className="full"><button type="button" className="ghost" onClick={() => setAdvanced(!advanced)}>{advanced ? "Hide keys" : "Enter keys"}</button></div>
+        <div className="full"><button type="button" className="ghost disclosure-toggle" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>{advanced ? "Hide keys" : "Enter keys"}</button></div>
         {advanced ? (
           <>
             <label>Public key<input value={form.public_key} onChange={(event) => setForm({ ...form, public_key: event.target.value })} placeholder="Optional" /></label>

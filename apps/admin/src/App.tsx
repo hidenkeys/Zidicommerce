@@ -5,7 +5,7 @@ import { RequireAuth } from "./auth";
 import { PasswordRecovery } from "./components/PasswordRecovery";
 import { LoginPage } from "./components/LoginPage";
 import { Shell } from "./components/Shell";
-import { Page, FormGrid } from "./components/ui";
+import { Page, FormGrid, LoadingState } from "./components/ui";
 import { AIChatPage } from "./pages/AIChat";
 import { AssistantPage } from "./pages/Assistant";
 import { BusinessPage } from "./pages/Business";
@@ -1047,8 +1047,8 @@ function ResourceTable({ rows, loading, message, title }: { rows: Row[]; loading
     <div className="table-wrap">
       {title ? <h3>{title}</h3> : null}
       {message ? <p className="error-text">{message}</p> : null}
-      {loading ? <p>Loading...</p> : null}
-      {!loading && rows.length === 0 ? <p className="muted">No records found.</p> : null}
+      {loading ? <LoadingState label="Loading records" detail="" /> : null}
+      {!loading && rows.length === 0 ? <p className="records-empty">No records found.</p> : null}
       {rows.length > 0 ? (
         <table>
           <thead>

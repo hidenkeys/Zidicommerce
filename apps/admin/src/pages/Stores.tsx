@@ -218,7 +218,7 @@ export function StoresPage() {
               ))}
             </div>
           </div>
-          <div className="full">
+          <div className="full choice-group" role="group" aria-label="How customers receive orders">
             <strong>How customers receive orders</strong>
             {fulfilment.map((mode, index) => (
               <label key={mode.mode}>
