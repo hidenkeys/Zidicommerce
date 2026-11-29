@@ -1,7 +1,7 @@
-import { forwardRef, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type FormEvent, type HTMLAttributes, type ReactNode } from "react";
+import { forwardRef, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type FormEvent, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { AlertTriangle, ArrowUpRight, Check, ChevronRight, Inbox, LoaderCircle, Search, X, type LucideIcon } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Check, ChevronDown, ChevronRight, Inbox, RotateCw, Search, X, type LucideIcon } from "lucide-react";
 
 export function Page({
   title,
@@ -79,14 +79,36 @@ export function EmptyState({
   );
 }
 
-export function LoadingState({ label = "Loading" }: { label?: string }) {
+/** Zidi loader: the three bars of the Zidi mark filling in turn. */
+export function ZidiLoader({ size = 20, label, className = "" }: { size?: number; label?: string; className?: string }) {
+  return (
+    <span className={`zidi-loader ${className}`.trim()} style={{ width: size, height: size }} role={label ? "status" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+      <i /><i /><i />
+    </span>
+  );
+}
+
+export function LoadingState({ label = "Loading", detail = "This should only take a moment." }: { label?: string; detail?: string }) {
   return (
     <div className="loading-state" role="status" aria-live="polite">
-      <LoaderCircle className="spin" size={20} aria-hidden="true" />
+      <ZidiLoader size={28} />
       <div>
         <strong>{label}</strong>
-        <span>This should only take a moment.</span>
+        {detail ? <span>{detail}</span> : null}
       </div>
+    </div>
+  );
+}
+
+export function ErrorState({ title = "Something went wrong", body, onRetry, retryLabel = "Try again" }: { title?: string; body?: string; onRetry?: () => void; retryLabel?: string }) {
+  return (
+    <div className="error-state" role="alert">
+      <span className="error-state__art" aria-hidden="true"><AlertTriangle size={20} /></span>
+      <div>
+        <strong>{title}</strong>
+        {body ? <span>{body}</span> : null}
+      </div>
+      {onRetry ? <Button variant="secondary" size="sm" icon={RotateCw} onClick={onRetry}>{retryLabel}</Button> : null}
     </div>
   );
 }
@@ -129,14 +151,53 @@ export function SectionHeader({ title, description, action }: { title: string; d
   );
 }
 
-export function Button({ icon: Icon, loading, children, className = "", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { icon?: LucideIcon; loading?: boolean }) {
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "dark";
+
+export function Button({ icon: Icon, loading, children, className = "", variant, size, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { icon?: LucideIcon; loading?: boolean; variant?: ButtonVariant; size?: "sm" | "md" | "lg" }) {
+  const classes = [variant && variant !== "secondary" ? variant : "", size && size !== "md" ? `size-${size}` : "", className].filter(Boolean).join(" ");
   return (
-    <button {...props} className={className} disabled={props.disabled || loading}>
-      {loading ? <LoaderCircle className="spin" size={16} aria-hidden="true" /> : Icon ? <Icon size={16} aria-hidden="true" /> : null}
+    <button {...props} className={classes || undefined} disabled={props.disabled || loading} aria-busy={loading || undefined}>
+      {loading ? <ZidiLoader size={16} /> : Icon ? <Icon size={16} aria-hidden="true" /> : null}
       <span>{children}</span>
     </button>
   );
 }
+
+/* ---------- Form controls ---------- */
+
+export function Field({ label, hint, error, children, className = "", full }: { label: ReactNode; hint?: ReactNode; error?: string; children: ReactNode; className?: string; full?: boolean }) {
+  return (
+    <label className={`z-field${full ? " full" : ""}${error ? " has-error" : ""} ${className}`.trim()}>
+      <span className="z-field__label">{label}</span>
+      {children}
+      {error ? <span className="z-field__error" role="alert">{error}</span> : hint ? <span className="z-field__hint">{hint}</span> : null}
+    </label>
+  );
+}
+
+export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { icon?: LucideIcon }>(function Input({ icon: Icon, className = "", ...props }, ref) {
+  if (!Icon) return <input ref={ref} className={`z-input ${className}`.trim()} {...props} />;
+  return <span className="z-input-wrap"><Icon size={16} aria-hidden="true" /><input ref={ref} className={`z-input has-icon ${className}`.trim()} {...props} /></span>;
+});
+
+export type SelectOption = { value: string; label: string; disabled?: boolean };
+
+/** Native select (keyboard, screen readers and mobile pickers stay intact) with the Zidi field styling. */
+export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement> & { options?: SelectOption[]; placeholder?: string }>(function Select({ options, placeholder, className = "", children, ...props }, ref) {
+  return (
+    <span className="z-select">
+      <select ref={ref} className={className || undefined} {...props}>
+        {placeholder ? <option value="" disabled={props.required}>{placeholder}</option> : null}
+        {options ? options.map((option) => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>) : children}
+      </select>
+      <ChevronDown size={16} aria-hidden="true" />
+    </span>
+  );
+});
+
+export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className = "", ...props }, ref) {
+  return <textarea ref={ref} className={`z-textarea ${className}`.trim()} {...props} />;
+});
 
 export const IconButton = forwardRef<HTMLButtonElement, Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & { label: string; icon: LucideIcon }>(function IconButton({ label, icon: Icon, className = "", ...props }, ref) {
   return <button {...props} ref={ref} type={props.type ?? "button"} className={`icon-button ${className}`} aria-label={label} title={label}><Icon size={17} aria-hidden="true" /></button>;
@@ -148,6 +209,36 @@ export function Tabs({ value, onChange, items, label }: { value: string; onChang
       {items.map((item) => <button key={item.value} type="button" role="tab" tabIndex={value === item.value ? 0 : -1} onKeyDown={(event) => { const current = items.findIndex(entry => entry.value === item.value); const next = event.key === "ArrowRight" ? (current + 1) % items.length : event.key === "ArrowLeft" ? (current - 1 + items.length) % items.length : event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : -1; if (next >= 0) { event.preventDefault(); onChange(items[next].value); (event.currentTarget.parentElement?.children[next] as HTMLElement)?.focus(); } }} aria-selected={value === item.value} className={value === item.value ? "active" : ""} onClick={() => onChange(item.value)}>{item.label}{item.count !== undefined ? <span>{item.count}</span> : null}</button>)}
     </div>
   );
+}
+
+const EXIT_MS = 240;
+
+/** Keeps an overlay mounted while its exit animation plays. */
+function usePresence(open: boolean) {
+  const [mounted, setMounted] = useState(open);
+  const [phase, setPhase] = useState<"enter" | "open" | "exit">(open ? "open" : "exit");
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      setPhase("enter");
+      const frame = requestAnimationFrame(() => requestAnimationFrame(() => setPhase("open")));
+      return () => cancelAnimationFrame(frame);
+    }
+    if (!mounted) return;
+    setPhase("exit");
+    const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => setMounted(false), reduce ? 0 : EXIT_MS);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  return { mounted, phase };
+}
+
+/** Holds the last open content so a closing sheet does not flash an empty state. */
+function useLatchedChildren(open: boolean, children: ReactNode) {
+  const latched = useRef(children);
+  if (open) latched.current = children;
+  return open ? children : latched.current;
 }
 
 function useDialogFocus(open: boolean, onClose: () => void) {
@@ -185,51 +276,74 @@ export function Modal({ open, title, description, onClose, children, footer, dan
   const titleID = useId();
   const descriptionID = useId();
   const closeRef = useDialogFocus(open, onClose);
-  if (!open) return null;
+  const { mounted, phase } = usePresence(open);
+  const body = useLatchedChildren(open, children);
+  const foot = useLatchedChildren(open, footer);
+  if (!mounted) return null;
+  const closing = !open;
   return createPortal(
-    <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section className="modal" role="dialog" aria-modal="true" aria-labelledby={titleID} aria-describedby={description ? descriptionID : undefined}>
+    <div className="modal-backdrop" data-state={phase} aria-hidden={closing || undefined} {...(closing ? ({ inert: "" } as Record<string, string>) : {})} onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <section className="modal" role={closing ? undefined : "dialog"} aria-modal={closing ? undefined : true} aria-labelledby={titleID} aria-describedby={description ? descriptionID : undefined}>
         <div className="modal-head">
           <div className={danger ? "modal-symbol danger" : "modal-symbol"}>{danger ? <AlertTriangle size={20} aria-hidden="true" /> : <Check size={20} aria-hidden="true" />}</div>
           <div><h2 id={titleID}>{title}</h2>{description ? <p id={descriptionID}>{description}</p> : null}</div>
           <IconButton ref={closeRef} label="Close dialog" icon={X} onClick={onClose} />
         </div>
-        {children ? <div className="modal-body">{children}</div> : null}
-        {footer ? <div className="modal-footer">{footer}</div> : null}
+        {body ? <div className="modal-body">{body}</div> : null}
+        {foot ? <div className="modal-footer">{foot}</div> : null}
       </section>
     </div>,
     document.body,
   );
 }
 
-export function Drawer({
+/** Side sheet that slides in from the right (bottom on phones) and slides back out on close. */
+export function Sheet({
   open,
   title,
+  description,
   onClose,
   children,
+  footer,
+  size = "md",
 }: {
   open: boolean;
   title: string;
+  description?: string;
   onClose: () => void;
   children: ReactNode;
+  footer?: ReactNode;
+  size?: "md" | "lg";
 }) {
   const titleID = useId();
+  const descriptionID = useId();
   const closeRef = useDialogFocus(open, onClose);
-
-  if (!open) return null;
+  const { mounted, phase } = usePresence(open);
+  const body = useLatchedChildren(open, children);
+  const foot = useLatchedChildren(open, footer);
+  const heading = useLatchedChildren(open, title) as string;
+  if (!mounted) return null;
+  const closing = !open;
   return createPortal(
-    <div className="drawer-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <aside className="drawer" role="dialog" aria-modal="true" aria-labelledby={titleID}>
+    <div className="drawer-backdrop" data-state={phase} aria-hidden={closing || undefined} {...(closing ? ({ inert: "" } as Record<string, string>) : {})} onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <aside className={`drawer sheet sheet--${size}`} role={closing ? undefined : "dialog"} aria-modal={closing ? undefined : true} aria-labelledby={titleID} aria-describedby={description ? descriptionID : undefined}>
         <div className="drawer-head">
-          <h2 id={titleID}>{title}</h2>
+          <div>
+            <h2 id={titleID}>{heading}</h2>
+            {description ? <p id={descriptionID}>{description}</p> : null}
+          </div>
           <IconButton ref={closeRef} label="Close panel" icon={X} onClick={onClose} />
         </div>
-        {children}
+        <div className="sheet-body">{body}</div>
+        {foot ? <div className="sheet-footer">{foot}</div> : null}
       </aside>
     </div>,
     document.body,
   );
 }
+
+/** Kept for existing callers; Drawer is the Zidi Sheet. */
+export const Drawer = Sheet;
 
 export function ConfirmButton({
   label,
@@ -333,7 +447,7 @@ export function FormGrid({ children, onSubmit, title }: { children: ReactNode; o
   }
   return (
     <form className="form-grid" onSubmit={submit} aria-busy={saving}>
-      {title ? <strong>{title}</strong> : null}
+      {title ? <strong className="form-grid__title">{title}</strong> : null}
       {error ? <p className="flash flash-error full" role="alert">{error}</p> : null}
       <fieldset className="form-fields" disabled={saving}>{children}</fieldset>
       {saving ? <span className="full muted" role="status">Saving changes…</span> : null}
