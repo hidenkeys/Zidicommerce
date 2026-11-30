@@ -1,0 +1,120 @@
+---
+import Base from "../layouts/Base.astro";
+import Icon from "../components/Icon.astro";
+import CTA from "../components/CTA.astro";
+import { REGISTER_URL } from "../config";
+---
+<Base title="Features" description="The WhatsApp assistant, Flow Studio, orders and fulfilment, catalogue and stock, verified Paystack payments, human handoff, business knowledge, stores and team roles.">
+  <section class="page-hero">
+    <div class="wrap">
+      <p class="eyebrow">Features</p>
+      <h1>Everything you need to sell, fulfil and support on WhatsApp</h1>
+      <p class="lead">One workspace for the assistant your customers talk to and the operations your team runs behind it.</p>
+      <div class="hero__actions">
+        <a class="btn btn--primary btn--lg" href={REGISTER_URL}>Get started <Icon name="ArrowRight" size={18} /></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--white">
+    <div class="wrap">
+      <div class="split">
+        <div>
+          <p class="eyebrow">Assistant</p>
+          <h2>A WhatsApp assistant that follows your rules</h2>
+          <p class="lead">It answers questions, checks what's in stock and builds orders, using only the products, prices and policies you've given it.</p>
+          <ul class="checks">
+            <li><Icon name="Check" size={18} />Flow Studio: design ordering, delivery and follow-up journeys without code</li>
+            <li><Icon name="Check" size={18} />Business knowledge controls what the assistant may say</li>
+            <li><Icon name="Check" size={18} />Test conversations before you publish a change</li>
+          </ul>
+        </div>
+        <div class="panel-visual" aria-hidden="true">
+          <div class="mock-card">
+            <div class="mock-card__head"><span>Journey · Place an order</span><span class="pill pill--success"><i></i>Published</span></div>
+            <div class="mock-lines">
+              <div><span>1. Choose products</span><strong>Catalogue</strong></div>
+              <div><span>2. Pickup or delivery</span><strong>Choice</strong></div>
+              <div><span>3. Confirm and pay</span><strong>Paystack</strong></div>
+            </div>
+          </div>
+          <div class="mock-card">
+            <div class="mock-card__head"><span>Business knowledge</span><span class="pill pill--info"><i></i>Active</span></div>
+            <div class="mock-lines"><div><span>Opening hours, delivery areas, returns policy</span></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="split split--reverse">
+        <div>
+          <p class="eyebrow">Orders</p>
+          <h2>Orders and fulfilment, step by step</h2>
+          <p class="lead">Each order moves through clear states, from cart to verified payment to completion, and your team only sees the next steps that are valid.</p>
+          <ul class="checks">
+            <li><Icon name="Check" size={18} />Pickup, delivery, or the customer's own rider</li>
+            <li><Icon name="Check" size={18} />Searchable status queues for each store</li>
+            <li><Icon name="Check" size={18} />Customer, items, payment, fulfilment and conversation on one screen</li>
+          </ul>
+        </div>
+        <div class="panel-visual" aria-hidden="true">
+          <div class="mock-card">
+            <div class="mock-card__head"><span>Order<br /><small>Pickup · 3 items</small></span><span class="pill pill--info"><i></i>Processing</span></div>
+            <div class="mock-steps"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></div>
+            <div class="mock-lines">
+              <div><span>Payment</span><strong>Verified</strong></div>
+              <div><span>Next step</span><strong>Mark ready for pickup</strong></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Operations</p>
+        <h2>The workspace behind every conversation</h2>
+      </div>
+      <div class="feature-grid">
+        <article class="feature-card">
+          <span class="tile"><Icon name="Package" /></span>
+          <h3>Catalogue and inventory</h3>
+          <p>Products and stock per store, so customers are only offered what you can sell.</p>
+        </article>
+        <article class="feature-card">
+          <span class="tile tile--blue"><Icon name="CreditCard" /></span>
+          <h3>Verified Paystack payments</h3>
+          <p>Orders are marked paid only after Paystack confirms the payment, not when a customer says they've paid. Zidi never shows your secret keys.</p>
+        </article>
+        <article class="feature-card">
+          <span class="tile tile--green"><Icon name="MessagesSquare" /></span>
+          <h3>Conversations and handoff</h3>
+          <p>Your team can take over any chat, reply with the order in view, and hand it back to the assistant.</p>
+        </article>
+        <article class="feature-card">
+          <span class="tile"><Icon name="Store" /></span>
+          <h3>Stores and opening hours</h3>
+          <p>Run several locations, each with its own hours, catalogue and fulfilment options.</p>
+        </article>
+        <article class="feature-card">
+          <span class="tile tile--dark"><Icon name="Users" /></span>
+          <h3>Team roles</h3>
+          <p>Administrators, store managers, storekeepers, support agents and viewers each see only the work that's theirs.</p>
+        </article>
+        <article class="feature-card">
+          <span class="tile"><Icon name="ShieldCheck" /></span>
+          <h3>Audit log</h3>
+          <p>See who changed what and when across your organization.</p>
+        </article>
+        <article class="feature-card feature-card--full">
+          <span class="tile tile--brand"><Icon name="ListChecks" /></span>
+          <h3>Guided setup and readiness</h3>
+          <p>A readiness checklist covers the business profile, store, catalogue, inventory, payments, knowledge and assistant, so you know exactly what's left before going live.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <CTA />
+</Base>

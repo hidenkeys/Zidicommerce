@@ -1,0 +1,49 @@
+---
+import Base from "../layouts/Base.astro";
+import LegalNotice from "../components/LegalNotice.astro";
+import { CONTACT_EMAIL } from "../config";
+---
+<Base title="Privacy" description="How Zidi Commerce handles merchant account data, customer conversations, orders and payments. Draft pending legal review.">
+  <section class="page-hero">
+    <div class="wrap">
+      <p class="eyebrow">Legal</p>
+      <h1>Privacy</h1>
+    </div>
+  </section>
+  <section class="section--tight" style="padding-top: 0; padding-bottom: clamp(64px, 9vw, 112px)">
+    <div class="wrap prose">
+      <LegalNotice />
+
+      <h2>Who this covers</h2>
+      <p>Zidi Commerce provides software that businesses ("merchants") use to sell to their customers over WhatsApp. This page explains what information the service handles for merchants and for the customers who message them.</p>
+
+      <h2>Information we handle</h2>
+      <ul>
+        <li><strong>Merchant accounts:</strong> names, email addresses and roles of the people on a merchant's team, and the business, store and catalogue details they enter.</li>
+        <li><strong>Customer conversations:</strong> WhatsApp messages exchanged between a merchant's customers, the assistant and the merchant's team.</li>
+        <li><strong>Orders:</strong> items, quantities, fulfilment choices such as pickup or delivery, and the contact details needed to complete an order.</li>
+        <li><strong>Payments:</strong> payments are processed by Paystack. We receive payment status and references so orders can be marked paid after Paystack verifies them. We do not store card details.</li>
+      </ul>
+
+      <h2>How we use it</h2>
+      <p>We use this information to run the service: answering customer messages, building and fulfilling orders, verifying payments, letting merchant teams hand conversations over to each other, and keeping the service secure and reliable.</p>
+      <p>Each merchant's data is kept separate from every other merchant's. Team members only see the data their role and store assignment allow.</p>
+
+      <h2>Sharing</h2>
+      <p>We share information with service providers only as needed to run Zidi Commerce, including WhatsApp (Meta) to deliver messages and Paystack to process payments. We do not sell personal information.</p>
+
+      <h2>Security</h2>
+      <p>Access is controlled by role, and important changes are recorded in an audit log. Payment provider secret keys are stored securely and are never shown back in the product.</p>
+
+      <h2>Your choices</h2>
+      <p>Customers can contact the merchant they bought from about their information. Merchants can contact us about their account and their organization's data.</p>
+
+      <h2>Contact</h2>
+      <p>
+        {CONTACT_EMAIL
+          ? <Fragment>Questions about privacy? Email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</Fragment>
+          : <Fragment>Questions about privacy? Reach us through the <a href="/contact">contact page</a>.</Fragment>}
+      </p>
+    </div>
+  </section>
+</Base>

@@ -1,0 +1,12 @@
+---
+/** Inline lucide icon (rendered at build time, no client JS). */
+import * as icons from "lucide-static";
+interface Props { name: keyof typeof icons; size?: number; class?: string }
+const { name, size = 20, class: className = "" } = Astro.props;
+const raw = String(icons[name] ?? "");
+const svg = raw
+  .replace(/width="\d+"/, `width="${size}"`)
+  .replace(/height="\d+"/, `height="${size}"`)
+  .replace("<svg", `<svg aria-hidden="true" focusable="false" class="icon ${className}"`);
+---
+<Fragment set:html={svg} />

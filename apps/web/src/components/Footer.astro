@@ -1,0 +1,34 @@
+---
+import Logo from "./Logo.astro";
+import { LOGIN_URL, REGISTER_URL, contactHref } from "../config";
+const year = new Date().getFullYear();
+---
+<footer class="site-footer">
+  <div class="wrap site-footer__grid">
+    <div class="site-footer__brand">
+      <Logo tone="light" />
+      <p>WhatsApp commerce for businesses that sell through conversations.</p>
+    </div>
+    <nav aria-label="Product">
+      <strong>Product</strong>
+      <a href="/features">Features</a>
+      <a href="/pricing">Pricing</a>
+      <a href={REGISTER_URL}>Get started</a>
+      <a href={LOGIN_URL}>Log in</a>
+    </nav>
+    <nav aria-label="Company">
+      <strong>Company</strong>
+      <a href="/contact">Contact</a>
+      <a href={contactHref("Zidi Commerce demo request")}>Book a demo</a>
+    </nav>
+    <nav aria-label="Legal">
+      <strong>Legal</strong>
+      <a href="/privacy">Privacy</a>
+      <a href="/terms">Terms</a>
+    </nav>
+  </div>
+  <div class="wrap site-footer__base">
+    <span>© {year} Zidi Commerce</span>
+    <span>Built for selling on WhatsApp</span>
+  </div>
+</footer>

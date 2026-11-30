@@ -1,0 +1,50 @@
+---
+import Base from "../layouts/Base.astro";
+import Icon from "../components/Icon.astro";
+import { CONTACT_EMAIL, LOGIN_URL, contactHref } from "../config";
+---
+<Base title="Contact" description="Book a demo, ask about pricing, or sign in to your Zidi Commerce workspace.">
+  <section class="page-hero">
+    <div class="wrap">
+      <p class="eyebrow">Contact</p>
+      <h1>Talk to the Zidi team</h1>
+      <p class="lead">Whether you're exploring WhatsApp commerce or ready to set up, we'll help you get there.</p>
+    </div>
+  </section>
+
+  <section class="section--tight" style="padding-bottom: clamp(64px, 9vw, 112px)">
+    <div class="wrap">
+      {!CONTACT_EMAIL && (
+        <p class="notice" style="margin-bottom: 18px">
+          <Icon name="Mail" size={18} />
+          <span><strong>Contact email not configured.</strong> Set PUBLIC_CONTACT_EMAIL at build time to enable these links.</span>
+        </p>
+      )}
+      <div class="contact-grid">
+        <article class="contact-card">
+          <span class="tile tile--brand"><Icon name="MessageCircle" /></span>
+          <h2>Book a demo</h2>
+          <p>See how the assistant, orders and handoff work for a business like yours.</p>
+          <a class="btn btn--primary" href={contactHref("Zidi Commerce demo request")}>Request a demo</a>
+        </article>
+        <article class="contact-card">
+          <span class="tile tile--blue"><Icon name="CreditCard" /></span>
+          <h2>Sales and pricing</h2>
+          <p>Questions about plans, stores or volume? We'll put together a quote.</p>
+          <a class="btn" href={contactHref("Zidi Commerce pricing enquiry")}>Email sales</a>
+        </article>
+        <article class="contact-card">
+          <span class="tile tile--dark"><Icon name="LogIn" /></span>
+          <h2>Already a customer?</h2>
+          <p>Sign in to your workspace to manage orders, conversations and settings.</p>
+          <a class="btn" href={LOGIN_URL}>Log in</a>
+        </article>
+      </div>
+      {CONTACT_EMAIL && (
+        <p class="muted" style="margin-top: 24px">
+          Or email us directly at <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+        </p>
+      )}
+    </div>
+  </section>
+</Base>

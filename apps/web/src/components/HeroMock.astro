@@ -1,0 +1,45 @@
+---
+/** Product illustration in HTML/CSS. Sample content only; no real customers or results. */
+import Icon from "./Icon.astro";
+---
+<div class="mock" role="img" aria-label="Illustration: a customer orders on WhatsApp, the order appears in Zidi, and a teammate can take over the chat.">
+  <div class="mock__phone" aria-hidden="true">
+    <div class="mock__phone-head">
+      <span class="mock__avatar"><Icon name="Store" size={16} /></span>
+      <span>Your store<small>Assistant · online</small></span>
+    </div>
+    <div class="mock__chat">
+      <div class="bubble bubble--out">Hi, do you still have the medium jollof tray?</div>
+      <div class="bubble">
+        Yes, it's in stock. How would you like to receive it?
+        <div class="bubble__choices"><span>Pickup</span><span>Delivery</span></div>
+      </div>
+      <div class="bubble bubble--out">Delivery please</div>
+      <div class="bubble">Great. Here's your order summary and a secure payment link.</div>
+    </div>
+  </div>
+  <div class="mock__side" aria-hidden="true">
+    <div class="mock-card">
+      <div class="mock-card__head">
+        <span>New order<br /><small>Delivery · 1 item</small></span>
+        <span class="pill pill--warning"><i></i>Awaiting payment</span>
+      </div>
+      <div class="mock-steps"><i class="on"></i><i class="on"></i><i></i><i></i></div>
+      <div class="mock-lines">
+        <div><span>Medium tray</span><strong>× 1</strong></div>
+        <div><span>Fulfilment</span><strong>Delivery</strong></div>
+      </div>
+    </div>
+    <div class="mock-card">
+      <div class="mock-card__head">
+        <span>Payment</span>
+        <span class="pill pill--success"><i></i>Verified</span>
+      </div>
+      <div class="mock-lines"><div><span>Marked paid after the provider confirms</span></div></div>
+    </div>
+    <div class="mock-handoff">
+      <span class="mock__avatar"><Icon name="Headset" size={16} /></span>
+      <span><strong>Handoff ready</strong>A teammate can take over the chat any time.</span>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,135 @@
+---
+import Base from "../layouts/Base.astro";
+import HeroMock from "../components/HeroMock.astro";
+import Icon from "../components/Icon.astro";
+import CTA from "../components/CTA.astro";
+import { REGISTER_URL, contactHref } from "../config";
+
+const highlights = [
+  { icon: "MessageCircle", tone: "brand", title: "WhatsApp assistant", body: "Answers product questions, checks stock and builds the order inside the chat your customers already use." },
+  { icon: "ShoppingBag", tone: "green", title: "Orders in one queue", body: "Every order lands in one queue with its status, fulfilment method and payment state." },
+  { icon: "CreditCard", tone: "blue", title: "Verified payments", body: "Customers pay through Paystack. An order is marked paid only after the payment provider confirms it." },
+  { icon: "Headset", tone: "dark", title: "Human handoff", body: "Your team can take over any conversation, reply in context and hand it back when they're done." },
+] as const;
+
+const features = [
+  { icon: "Workflow", title: "Flow Studio", body: "Design the guided journeys your assistant follows, such as ordering, delivery choice and follow-ups, without code." },
+  { icon: "Package", title: "Catalogue and stock", body: "Products, variants and stock per store, so the assistant only offers what you can actually sell." },
+  { icon: "Truck", title: "Pickup, delivery or the customer's own rider", body: "Offer the fulfilment options that fit each store and track every order to completion." },
+  { icon: "BookOpen", title: "Business knowledge", body: "Tell the assistant what it may say about your policies, hours and products, and keep it on script." },
+  { icon: "Clock", title: "Stores and opening hours", body: "Run several locations with their own hours, catalogue and fulfilment settings." },
+  { icon: "ShieldCheck", title: "Roles and audit log", body: "Give each teammate the access their job needs, and see who changed what." },
+] as const;
+
+const roles = [
+  { title: "Administrator", body: "Sets up the business, stores, payments, assistant and team." },
+  { title: "Store Manager", body: "Runs assigned stores: orders, catalogue, inventory and conversations." },
+  { title: "Storekeeper", body: "Prepares and fulfils orders and keeps an eye on stock." },
+  { title: "Support Agent", body: "Picks up conversations the assistant hands over." },
+  { title: "Viewer", body: "Read-only access to the views they're permitted to see." },
+];
+---
+<Base>
+  <section class="hero">
+    <div class="wrap hero__grid">
+      <div>
+        <p class="eyebrow">WhatsApp commerce for growing businesses</p>
+        <h1>Sell on WhatsApp with an assistant that <mark>takes orders</mark></h1>
+        <p class="lead">
+          Zidi Commerce answers your customers, builds their orders and collects payment in WhatsApp,
+          then hands the conversation to your team when a person is needed.
+        </p>
+        <div class="hero__actions">
+          <a class="btn btn--primary btn--lg" href={REGISTER_URL}>Get started <Icon name="ArrowRight" size={18} /></a>
+          <a class="btn btn--lg" href={contactHref("Zidi Commerce demo request")}>Book a demo</a>
+        </div>
+        <ul class="hero__notes">
+          <li><Icon name="Check" size={16} />Works in WhatsApp</li>
+          <li><Icon name="Check" size={16} />Paystack payments</li>
+          <li><Icon name="Check" size={16} />Your team stays in control</li>
+        </ul>
+      </div>
+      <HeroMock />
+    </div>
+  </section>
+
+  <section class="section--tight" aria-label="Highlights">
+    <div class="wrap">
+      <div class="facts">
+        {highlights.map((h) => (
+          <div>
+            <span class={`tile tile--${h.tone}`}><Icon name={h.icon} /></span>
+            <strong>{h.title}</strong>
+            <p>{h.body}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--dark dark-surface">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">How it works</p>
+        <h2>From first message to fulfilled order</h2>
+        <p class="lead">Set it up once, and the assistant handles routine orders while your team focuses on the conversations that need them.</p>
+      </div>
+      <ol class="steps">
+        <li>
+          <h3>Set up your store</h3>
+          <p>Add your stores, opening hours, catalogue and stock, and connect Paystack for payments.</p>
+        </li>
+        <li>
+          <h3>Connect WhatsApp</h3>
+          <p>Link your WhatsApp Business number and choose the journeys your assistant follows.</p>
+        </li>
+        <li>
+          <h3>Take orders, hand over when needed</h3>
+          <p>The assistant takes orders around the clock. Your team steps in on any chat with full context.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">One workspace</p>
+        <h2>Everything behind the chat, in one place</h2>
+        <p class="lead">Orders, catalogue, stock, payments and conversations share one source of truth, so what the assistant says matches what your team sees.</p>
+      </div>
+      <div class="feature-grid">
+        {features.map((f) => (
+          <article class="feature-card">
+            <span class="tile"><Icon name={f.icon} /></span>
+            <h3>{f.title}</h3>
+            <p>{f.body}</p>
+          </article>
+        ))}
+      </div>
+      <p style="margin-top: 28px">
+        <a class="btn" href="/features">See all features <Icon name="ArrowRight" size={18} /></a>
+      </p>
+    </div>
+  </section>
+
+  <section class="section section--white">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Built for teams</p>
+        <h2>The right view for everyone on your team</h2>
+        <p class="lead">Each role sees the work it is responsible for, and nothing it shouldn't touch.</p>
+      </div>
+      <div class="roles">
+        {roles.map((r) => (
+          <div>
+            <strong>{r.title}</strong>
+            <p>{r.body}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <CTA />
+</Base>

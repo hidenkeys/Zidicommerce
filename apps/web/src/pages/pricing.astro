@@ -1,0 +1,52 @@
+---
+import Base from "../layouts/Base.astro";
+import Icon from "../components/Icon.astro";
+import FAQ from "../components/FAQ.astro";
+import { REGISTER_URL, contactHref } from "../config";
+
+const faq = [
+  { q: "How much does Zidi Commerce cost?", a: "Pricing depends on your business, how many stores you run and how many conversations you handle. Get in touch and we'll put together a plan that fits." },
+  { q: "Do I need a WhatsApp Business account?", a: "Yes. Zidi works with your WhatsApp Business number. You can set up your store, catalogue and assistant first and connect the channel when you're ready." },
+  { q: "How do customers pay?", a: "Through Paystack. You connect your own Paystack account, and an order is marked paid only after Paystack confirms the payment." },
+  { q: "Can my team still talk to customers directly?", a: "Yes. Anyone with access to conversations can take over a chat from the assistant at any time and hand it back when they're done." },
+  { q: "Can I run more than one store?", a: "Yes. Each store has its own opening hours, catalogue, stock and fulfilment options, and team members can be assigned to specific stores." },
+];
+---
+<Base title="Pricing" description="Plans for Zidi Commerce are tailored to your business. Talk to us or create your workspace to get started.">
+  <section class="page-hero">
+    <div class="wrap">
+      <p class="eyebrow">Pricing</p>
+      <h1>A plan that fits how you sell</h1>
+      <p class="lead">We tailor plans to the size of your business and how you use WhatsApp. Talk to us for a quote, or create your workspace and start setting up.</p>
+    </div>
+  </section>
+
+  <section class="section--tight">
+    <div class="wrap plans">
+      <article class="plan plan--dark dark-surface">
+        <span class="tile tile--brand"><Icon name="Mail" /></span>
+        <h2>Talk to us</h2>
+        <p>Tell us about your business and we'll walk you through Zidi and recommend a plan.</p>
+        <ul class="checks">
+          <li><Icon name="Check" size={18} />A walkthrough built around your products</li>
+          <li><Icon name="Check" size={18} />Help planning stores, team and journeys</li>
+          <li><Icon name="Check" size={18} />A quote for your volume</li>
+        </ul>
+        <a class="btn btn--primary btn--lg" href={contactHref("Zidi Commerce pricing enquiry")}>Contact sales</a>
+      </article>
+      <article class="plan">
+        <span class="tile"><Icon name="Sparkles" /></span>
+        <h2>Get started</h2>
+        <p>Create your workspace and work through the guided setup at your own pace.</p>
+        <ul class="checks">
+          <li><Icon name="Check" size={18} />Business profile, stores and catalogue</li>
+          <li><Icon name="Check" size={18} />Payments, knowledge and assistant</li>
+          <li><Icon name="Check" size={18} />A readiness checklist before you go live</li>
+        </ul>
+        <a class="btn btn--dark btn--lg" href={REGISTER_URL}>Create your workspace</a>
+      </article>
+    </div>
+  </section>
+
+  <FAQ items={faq} />
+</Base>
