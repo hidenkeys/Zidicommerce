@@ -1,0 +1,22 @@
+---
+import { REGISTER_URL, contactHref } from "../config";
+interface Props { title?: string; body?: string }
+const {
+  title = "Bring your WhatsApp sales into one workspace",
+  body = "Create your workspace and set up your store, or talk to us and we'll walk you through it.",
+} = Astro.props;
+---
+<section class="section section--tight">
+  <div class="wrap">
+    <div class="cta-band">
+      <div>
+        <h2>{title}</h2>
+        <p>{body}</p>
+      </div>
+      <div class="cta-band__actions">
+        <a class="btn btn--dark btn--lg" href={REGISTER_URL}>Get started</a>
+        <a class="btn btn--ghost btn--lg" href={contactHref("Zidi Commerce demo request")}>Book a demo</a>
+      </div>
+    </div>
+  </div>
+</section>

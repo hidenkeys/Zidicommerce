@@ -14,6 +14,12 @@ try {
   await page.getByLabel("Password", { exact: true }).fill(field("password"));
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL((u) => u.pathname !== "/login");
+  // A fresh browser starts the product tour; skip it as a merchant would so it cannot cover the shell.
+  const tour = page.locator('[role=dialog][aria-labelledby="tour-title"]');
+  if (await tour.waitFor({ timeout: 6000 }).then(() => true, () => false)) {
+    await tour.getByRole("button", { name: "Skip tour", exact: true }).click();
+    await tour.waitFor({ state: "detached" });
+  }
   for (const width of [1440, 1024, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(root);
@@ -88,7 +94,9 @@ try {
   await page.getByText("Loading journeys",{exact:true}).waitFor();
   release();
   await page.getByRole("button",{name:"Retry loading journeys"}).click();
-  await page.getByText("No journeys yet",{exact:true}).waitFor();
+  // Flow Studio's empty library: the title and its call to action share the same wording.
+  await page.locator(".empty-state > strong").filter({ hasText: /^Create your first experience$/ }).waitFor();
+  await page.getByRole("button",{name:"Create your first experience",exact:true}).waitFor();
   console.log("Studio loading, request error, retry and empty state passed using isolated browser responses.");
 } finally {
   await browser.close();

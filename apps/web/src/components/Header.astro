@@ -1,0 +1,36 @@
+---
+import Logo from "./Logo.astro";
+import { LOGIN_URL, REGISTER_URL } from "../config";
+const path = Astro.url.pathname.replace(/\/$/, "") || "/";
+const links = [
+  { href: "/features", label: "Features" },
+  { href: "/pricing", label: "Pricing" },
+  { href: "/contact", label: "Contact" },
+];
+---
+<header class="site-header">
+  <div class="wrap site-header__inner">
+    <a class="site-header__brand" href="/" aria-label="Zidi Commerce home"><Logo /></a>
+    <nav class="site-nav" aria-label="Main">
+      {links.map((link) => <a href={link.href} aria-current={path === link.href ? "page" : undefined}>{link.label}</a>)}
+    </nav>
+    <div class="site-header__actions">
+      <a class="btn btn--ghost" href={LOGIN_URL}>Log in</a>
+      <a class="btn btn--primary" href={REGISTER_URL}>Get started</a>
+    </div>
+    <details class="mobile-menu">
+      <summary aria-label="Menu"><span></span><span></span><span></span></summary>
+      <div class="mobile-menu__panel">
+        {links.map((link) => <a href={link.href} aria-current={path === link.href ? "page" : undefined}>{link.label}</a>)}
+        <a class="btn btn--ghost" href={LOGIN_URL}>Log in</a>
+        <a class="btn btn--primary" href={REGISTER_URL}>Get started</a>
+      </div>
+    </details>
+  </div>
+</header>
+<script>
+  // Close the mobile menu on Escape or when a link is chosen.
+  const menu = document.querySelector<HTMLDetailsElement>(".mobile-menu");
+  menu?.addEventListener("click", (event) => { if ((event.target as HTMLElement).closest("a")) menu.open = false; });
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape" && menu?.open) { menu.open = false; menu.querySelector("summary")?.focus(); } });
+</script>

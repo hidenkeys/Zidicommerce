@@ -6,18 +6,22 @@
   "workspaces": [
     "apps/admin",
     "apps/field",
+    "apps/web",
     "packages/shared"
   ],
   "scripts": {
     "dev:admin": "npm --workspace apps/admin run dev",
     "dev:field": "npm --workspace apps/field run dev",
+    "dev:web": "npm --workspace apps/web run dev",
     "build:admin": "npm --workspace apps/admin run build",
     "build:field": "npm --workspace apps/field run build",
+    "build:web": "npm --workspace apps/web run build",
     "check:admin": "npm --workspace apps/admin run check",
     "check:field": "npm --workspace apps/field run check",
+    "check:web": "npm --workspace apps/web run check",
     "test:api": "cd apps/api && GOCACHE=/tmp/zidicommerce-go-cache AI_PHASEC_ARTIFACT_DIR=/tmp/zidicommerce-ai-evaluations go test ./...",
     "test:journeys": "node scripts/journey-studio-e2e.mjs",
-    "check": "npm run test:api && npm run check:admin && npm run check:field",
+    "check": "npm run test:api && npm run check:admin && npm run check:field && npm run check:web",
     "acceptance:local": "node e2e/commerce-acceptance.mjs"
   }
 }
