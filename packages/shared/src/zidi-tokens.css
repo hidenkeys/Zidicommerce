@@ -32,6 +32,9 @@
   /* Form fields need a 3:1 boundary; buttons carry text, so a lighter outline is fine. */
   --z-control-border: #8A8F8B;
   --z-button-border: #D5D9D2;
+  /* Button edges: 3:1 against surface and canvas (WCAG 1.4.11). */
+  --z-button-outline: #858A86;
+  --z-primary-edge: #A67C00;
   --z-primary: #FFC51A;
   --z-primary-hover: #F5B800;
   --z-on-primary: #17191A;
@@ -95,6 +98,8 @@
   --z-line-soft: #2A2E2C;
   --z-control-border: #7C827E;
   --z-button-border: #3A3F3B;
+  --z-button-outline: #6B706C;
+  --z-primary-edge: #FFC51A;
   --z-primary: #FFC51A;
   --z-primary-hover: #FFD54A;
   --z-on-primary: #17191A;

@@ -31,7 +31,7 @@ textarea:focus-visible,
 button,
 .button {
   min-height: var(--z-control);
-  border: 1px solid var(--z-button-border);
+  border: 1px solid var(--z-button-outline);
   border-radius: 12px;
   background: var(--z-surface);
   color: var(--z-ink);
@@ -44,7 +44,7 @@ button,
 button:hover:not(:disabled),
 .button:hover {
   background: var(--z-neutral-50);
-  border-color: var(--z-neutral-400);
+  border-color: var(--z-muted);
   color: var(--z-ink);
 }
 
@@ -52,7 +52,7 @@ button.primary,
 button[type="submit"],
 .button.primary {
   background: var(--z-primary);
-  border-color: var(--z-primary);
+  border-color: var(--z-primary-edge);
   color: var(--z-on-primary);
   box-shadow: inset 0 -1px 0 rgba(23, 25, 26, 0.12);
 }
@@ -61,7 +61,7 @@ button.primary:hover:not(:disabled),
 button[type="submit"]:hover:not(:disabled),
 .button.primary:hover {
   background: var(--z-primary-hover);
-  border-color: var(--z-primary-hover);
+  border-color: var(--z-primary-edge);
   color: var(--z-on-primary);
 }
 

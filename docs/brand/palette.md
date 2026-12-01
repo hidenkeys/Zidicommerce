@@ -7,7 +7,7 @@ Rules:
 - Yellow is a fill behind charcoal text (primary buttons, the active navigation pill, step markers). It is never text or an essential boundary on white.
 - Charcoal carries the navigation sidebar, the setup hero and dark secondary actions.
 - Blue `--z-focus` is the only focus and link colour. Selection uses the yellow tint `--z-selected`.
-- Form fields use `--z-control-border` (3:1 boundary). Buttons use the lighter `--z-button-border` because their label identifies the control.
+- Form fields use `--z-control-border` (3:1 boundary). Secondary buttons use `--z-button-outline` and yellow buttons use `--z-primary-edge`, so every button edge reaches 3:1 on white and canvas. `--z-button-border` is now a decorative divider only.
 
 Ratios use WCAG sRGB relative luminance. AA normal text needs 4.5:1, large text and essential non-text boundaries need 3:1. This file is generated from the token values; regenerate it whenever they change.
 
@@ -27,10 +27,12 @@ Ratios use WCAG sRGB relative luminance. AA normal text needs 4.5:1, large text 
 | `--z-line` | Decorative divider | #E4E7E1 | #2F3431 | 1.25:1 | 1.46:1 |
 | `--z-line-soft` | Row divider | #EEF0EB | #2A2E2C | 1.15:1 | 1.34:1 |
 | `--z-control-border` | Form field boundary (3:1) | #8A8F8B | #7C827E | 3.29:1 | 4.71:1 |
-| `--z-button-border` | Button outline (text carries the control) | #D5D9D2 | #3A3F3B | 1.43:1 | 1.72:1 |
+| `--z-button-border` | Decorative divider (not a control edge) | #D5D9D2 | #3A3F3B | 1.43:1 | 1.72:1 |
+| `--z-button-outline` | Secondary button edge (3:1) | #858A86 | #6B706C | 3.51:1 | 3.66:1 |
 | `--z-primary` | Primary action fill | #FFC51A | #FFC51A | 1.58:1 | 11.67:1 |
 | `--z-primary-hover` | Primary hover | #F5B800 | #FFD54A | 1.79:1 | 13.09:1 |
 | `--z-on-primary` | Primary action text | #17191A | #17191A | 17.64:1 | 1.05:1 |
+| `--z-primary-edge` | Primary button edge (3:1) | #A67C00 | #FFC51A | 3.82:1 | 11.67:1 |
 | `--z-primary-strong` | Dark secondary action | #17191A | #F4F6F1 | 17.64:1 | 16.99:1 |
 | `--z-on-primary-strong` | Text on dark action | #FFFFFF | #17191A | 1.00:1 | 1.05:1 |
 | `--z-focus` | Focus ring, links, data | #3059D8 | #8EA9FF | 5.92:1 | 8.16:1 |
