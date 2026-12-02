@@ -1,4 +1,4 @@
-import { ZidiAssistantSheet } from "../components/assistant/ZidiAssistantSheet";
+import { useZidi } from "../components/assistant/ZidiProvider";
 import { Button } from "../components/ui";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { apiGet, apiPatch, apiPost } from "../api/client";
@@ -17,7 +17,7 @@ export function CataloguePage() {
   const [message, setMessage] = useState("");
   const [flash, setFlash] = useState("");
   const [open, setOpen] = useState(false);
-  const [assistantOpen, setAssistantOpen] = useState(false);
+  const { openZidi } = useZidi();
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Row | null>(null);
@@ -39,6 +39,9 @@ export function CataloguePage() {
 
   useEffect(() => {
     void load();
+    const refresh = () => { void load(); };
+    window.addEventListener("zidi:applied", refresh);
+    return () => window.removeEventListener("zidi:applied", refresh);
   }, []);
 
   function startCreate() {
@@ -110,9 +113,8 @@ export function CataloguePage() {
     <Page
       title="Catalogue"
       description="The products and variants customers can order through your business."
-      actions={<><Button onClick={() => setAssistantOpen(true)}>Import with Zidi</Button><button type="button" onClick={() => setCategoriesOpen(true)}>Categories</button>{canManageCatalogue ? <button type="button" className="primary" onClick={startCreate}>Add product</button> : null}</>}
+      actions={<><Button onClick={() => openZidi({ prompt: "Import my menu" })}>Import with Zidi</Button><button type="button" onClick={() => setCategoriesOpen(true)}>Categories</button>{canManageCatalogue ? <button type="button" className="primary" onClick={startCreate}>Add product</button> : null}</>}
     >
-      <ZidiAssistantSheet open={assistantOpen} onClose={() => setAssistantOpen(false)} surface="app" page="catalogue" intro="Tell me what to add, paste your menu with prices, or upload a PDF, photo or spreadsheet." suggestedPrompts={["Import my menu", "Help me organise my products", "What files can I upload?"]} onApplied={() => { void load(); }} />
       <Flash message={message} />
       <Flash message={flash} tone="success" />
       <FilterBar>
@@ -131,7 +133,7 @@ export function CataloguePage() {
       </Drawer>
       <p className="result-count">{filtered.length} product{filtered.length === 1 ? "" : "s"}</p>
       {loading ? <LoadingState label="Loading catalogue" /> : filtered.length === 0 ? (
-        <EmptyState title={products.length ? "No matching products" : "No products yet"} body={products.length ? "Try another search or category." : "Add your first product to start taking orders."} action={<div className="page-actions">{!products.length ? <Button variant="primary" onClick={() => setAssistantOpen(true)}>Import with Zidi</Button> : null}{canManageCatalogue ? <Button variant={products.length ? "primary" : "secondary"} onClick={startCreate}>Add product</Button> : null}</div>} />
+        <EmptyState title={products.length ? "No matching products" : "No products yet"} body={products.length ? "Try another search or category." : "Add your first product to start taking orders."} action={<div className="page-actions">{!products.length ? <Button variant="primary" onClick={() => openZidi({ prompt: "Import my menu" })}>Import with Zidi</Button> : null}{canManageCatalogue ? <Button variant={products.length ? "primary" : "secondary"} onClick={startCreate}>Add product</Button> : null}</div>} />
       ) : (
         <ul className="product-grid">{filtered.map((product) => {
           const variants = Array.isArray(product.variants) ? (product.variants as Row[]) : [];

@@ -243,3 +243,28 @@ func (d *Draft) NormalizePrices(defaultCurrency string) {
 		}
 	}
 }
+
+// EnsureCategories adds any category a product references but the model forgot
+// to list, and files products without a category under "Other".
+func (d *Draft) EnsureCategories() {
+	known := map[string]bool{}
+	for _, c := range d.Categories {
+		known[c.Key] = true
+	}
+	for i := range d.Products {
+		key := strings.TrimSpace(d.Products[i].CategoryKey)
+		if key == "" {
+			key = "other"
+			d.Products[i].CategoryKey = key
+		}
+		if !known[key] {
+			name := strings.ReplaceAll(key, "-", " ")
+			name = strings.ReplaceAll(name, "_", " ")
+			if name != "" {
+				name = strings.ToUpper(name[:1]) + name[1:]
+			}
+			d.Categories = append(d.Categories, DraftCategory{key, name})
+			known[key] = true
+		}
+	}
+}

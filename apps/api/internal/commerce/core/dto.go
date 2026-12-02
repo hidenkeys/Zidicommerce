@@ -119,14 +119,16 @@ func (i *CategoryInput) normalize() {
 }
 
 type ProductInput struct {
-	CategoryID  *uuid.UUID          `json:"category_id"`
-	Name        string              `json:"name"`
-	Slug        string              `json:"slug"`
-	Description string              `json:"description"`
-	Status      string              `json:"status"`
-	Metadata    string              `json:"metadata"`
-	Variants    []VariantInput      `json:"variants"`
-	Images      []ProductImageInput `json:"images"`
+	// DescriptionValue permits explicitly clearing a description in internal callers.
+	DescriptionValue *string             `json:"-"`
+	CategoryID       *uuid.UUID          `json:"category_id"`
+	Name             string              `json:"name"`
+	Slug             string              `json:"slug"`
+	Description      string              `json:"description"`
+	Status           string              `json:"status"`
+	Metadata         string              `json:"metadata"`
+	Variants         []VariantInput      `json:"variants"`
+	Images           []ProductImageInput `json:"images"`
 }
 
 func (i *ProductInput) normalize() {
@@ -176,9 +178,10 @@ type InventoryCreateInput struct {
 }
 
 type InventoryInput struct {
-	SetOnHand        *int `json:"set_on_hand"`
-	Adjustment       *int `json:"adjustment"`
-	ReorderThreshold *int `json:"reorder_threshold"`
+	Reason           string `json:"reason"`
+	SetOnHand        *int   `json:"set_on_hand"`
+	Adjustment       *int   `json:"adjustment"`
+	ReorderThreshold *int   `json:"reorder_threshold"`
 }
 
 type CustomerInput struct {

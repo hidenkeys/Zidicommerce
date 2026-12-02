@@ -1,0 +1,2 @@
+# Conversations and human handoff
+Open Conversations (/conversations) to review customer messages and handoff requests. An authorized team member can claim a handoff, reply as staff and release it back to automation. Human handoff pauses AI handling while the team owns the conversation; release allows the bot to resume. Conversation management permission controls management actions; store staff have view access. Use the conversation's current state and available controls to decide whether to claim or release it.

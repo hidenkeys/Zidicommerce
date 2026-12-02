@@ -1,0 +1,2 @@
+# Inventory stock and restocking
+Open Inventory (/inventory) and select the store and variant. Stock is tracked per store and variant with on-hand quantity, reserved quantity and a reorder threshold. Adjust stock or set its on-hand quantity. On-hand stock cannot fall below reserved stock. Store managers and staff see assigned stores. Staff can view inventory; inventory adjustments require inventory.adjust permission. Zidi can prepare an adjustment draft for an authorized user, but Apply is required. If stock changed after the draft, ask for a fresh draft.

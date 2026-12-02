@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -107,7 +108,15 @@ func (p *GatewayChatProvider) Complete(ctx context.Context, request ChatRequest)
 		if attempt == 2 || (response.StatusCode != 429 && response.StatusCode < 500) {
 			return ChatResponse{}, &StatusError{Status: response.StatusCode, Detail: gatewayErrorDetail(detail)}
 		}
-		timer := time.NewTimer(time.Duration(attempt+1) * time.Second)
+		wait := time.Duration(attempt+1) * time.Second
+		if response.StatusCode == 429 {
+			// Rate limits clear more slowly; honour Retry-After up to 8s.
+			wait = time.Duration(attempt+1) * 2 * time.Second
+			if seconds, err := strconv.Atoi(response.Header.Get("Retry-After")); err == nil && seconds > 0 {
+				wait = time.Duration(min(seconds, 8)) * time.Second
+			}
+		}
+		timer := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
 			timer.Stop()

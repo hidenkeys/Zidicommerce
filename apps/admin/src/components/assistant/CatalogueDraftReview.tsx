@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, Trash2 } from "lucide-react";
 import { Badge, Button, ErrorState, Field, Input, Modal, Select } from "../ui";
-import { assistantApi, type CataloguePayload, type Proposal } from "./api";
+import { assistantApi, type CataloguePayload, type CatalogueProposal } from "./api";
 import "./assistant.css";
 
 export function currencyFactor(currency: string) {
@@ -9,13 +9,14 @@ export function currencyFactor(currency: string) {
   catch { return 100; }
 }
 
-export function CatalogueDraftReview({ proposal, canWrite = true, canApply = true, onApplied }: { proposal: Proposal; canWrite?: boolean; canApply?: boolean; onApplied?: (result: Record<string, unknown>) => void }) {
+export function CatalogueDraftReview({ proposal, canWrite = true, canApply = true, onApplied }: { proposal: CatalogueProposal; canWrite?: boolean; canApply?: boolean; onApplied?: (result: Record<string, unknown>) => void }) {
   const [current, setCurrent] = useState(proposal);
   const [payload, setPayload] = useState<CataloguePayload>(() => structuredClone(proposal.payload));
   const [onlyCheck, setOnlyCheck] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [conflict, setConflict] = useState(false);
   const [clock, setClock] = useState(Date.now());
   useEffect(() => { const timer = window.setInterval(() => setClock(Date.now()), 1000); return () => window.clearInterval(timer); }, []);
   const expired = current.status === "expired" || (current.status === "pending" && new Date(current.expires_at).getTime() <= clock);
@@ -36,16 +37,16 @@ export function CatalogueDraftReview({ proposal, canWrite = true, canApply = tru
     });
   }
   async function apply() {
-    if (disabled || !canApply || !valid) return;
+    if (disabled || conflict || !canApply || !valid) return;
     setBusy(true); setError("");
-    try { const response = await assistantApi.applyProposal(current.id, payload); setCurrent({ ...response.proposal, result: response.result }); setConfirm(false); onApplied?.(response.result); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "Could not apply this draft. Please try again."); setConfirm(false); }
+    try { const response = await assistantApi.applyProposal(current.id, payload); if (response.proposal.kind === "catalogue_import") setCurrent({ ...response.proposal, result: response.result }); setConfirm(false); onApplied?.(response.result); }
+    catch (reason) { setConflict((reason as { status?: number }).status === 409); setError((reason as { status?: number }).status === 409 ? "Values changed since this draft was created. Ask Zidi for a fresh draft." : reason instanceof Error ? reason.message : "Could not apply this draft. Please try again."); setConfirm(false); }
     finally { setBusy(false); }
   }
   async function discard() {
     if (disabled) return;
     setBusy(true); setError("");
-    try { setCurrent(await assistantApi.rejectProposal(current.id)); }
+    try { const rejected = await assistantApi.rejectProposal(current.id); if (rejected.kind === "catalogue_import") setCurrent(rejected); }
     catch (reason) { setError(reason instanceof Error ? reason.message : "Could not discard this draft. Please try again."); }
     finally { setBusy(false); }
   }
@@ -68,8 +69,8 @@ export function CatalogueDraftReview({ proposal, canWrite = true, canApply = tru
     </fieldset>
     {error ? <ErrorState title="Draft could not be updated" body={error} /> : null}
     {canWrite && !canApply && current.status === "pending" && <p className="zidi-assistant-notice" role="note">An organization administrator must apply catalogue changes. Share this draft with them.</p>}
-    <div className="zidi-draft-actions"><Button type="button" variant="primary" disabled={disabled || !canApply || !valid} onClick={() => setConfirm(true)}>Apply catalogue</Button><Button type="button" disabled={disabled} loading={busy} onClick={() => void discard()}>Discard</Button></div>
+    <div className="zidi-draft-actions"><Button type="button" variant="primary" disabled={disabled || conflict || !canApply || !valid} onClick={() => setConfirm(true)}>Apply catalogue</Button><Button type="button" disabled={disabled} loading={busy} onClick={() => void discard()}>Discard</Button></div>
     {!valid && current.status === "pending" ? <p className="zidi-assistant-muted">Add at least one product, with names and valid prices for every variant.</p> : null}
-    <Modal open={confirm} title="Apply catalogue draft?" description={`Add ${payload.products.length} products to your catalogue with the names and prices shown in this draft.`} onClose={() => !busy && setConfirm(false)} footer={<><Button type="button" disabled={busy} onClick={() => setConfirm(false)}>Cancel</Button><Button type="button" variant="primary" disabled={disabled || !canApply || !valid} loading={busy} onClick={() => void apply()}>Confirm apply</Button></>} />
+    <Modal open={confirm} title="Apply catalogue draft?" description={`Add ${payload.products.length} products to your catalogue with the names and prices shown in this draft.`} onClose={() => !busy && setConfirm(false)} footer={<><Button type="button" disabled={busy} onClick={() => setConfirm(false)}>Cancel</Button><Button type="button" variant="primary" disabled={disabled || conflict || !canApply || !valid} loading={busy} onClick={() => void apply()}>Confirm apply</Button></>} />
   </section>;
 }

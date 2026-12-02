@@ -89,7 +89,11 @@ func TestMockReviewApplyReimportAndAudit(t *testing.T) {
 	}
 	for _, model := range []any{&core.Category{}, &core.Product{}, &core.Variant{}, &core.MerchantImportJob{}, &organization.AuditLog{}} {
 		s.db.Model(model).Count(&n)
-		if n != 1 {
+		expected := int64(1)
+		if _, ok := model.(*organization.AuditLog); ok {
+			expected = 2
+		}
+		if n != expected {
 			t.Fatalf("%T count=%d", model, n)
 		}
 	}
@@ -201,10 +205,10 @@ func TestRoleRegistryAndDraftValidation(t *testing.T) {
 			t.Fatal("viewer write tool")
 		}
 	}
-	if len(Capabilities(authz.SupportAgent)) != 0 {
+	if len(Capabilities(authz.SupportAgent)) != 4 {
 		t.Fatal("support received unauthorized tools")
 	}
-	if len(Capabilities(authz.StoreManager)) != 3 {
+	if len(Capabilities(authz.StoreManager)) != 11 {
 		t.Fatal("manager capabilities")
 	}
 	d := MockDraft("NGN")
@@ -359,6 +363,18 @@ func TestHTTPContract(t *testing.T) {
 	if code != 200 || !bytes.HasPrefix(b, []byte(`{"data":[`)) {
 		t.Fatalf("messages: %s", b)
 	}
+	code, b = request(http.MethodPost, "/v1/assistant/sessions/"+sess.ID.String()+"/messages", `{"text":"refund order","page":"/orders"}`)
+	if code != 200 || !bytes.Contains(b, []byte(`"actions":[{"label":"Open orders","href":"/orders"}]`)) {
+		t.Fatalf("actions contract: %d %s", code, b)
+	}
+	code, b = request(http.MethodGet, "/v1/assistant/sessions/"+sess.ID.String()+"/messages", "")
+	if code != 200 || !bytes.Contains(b, []byte(`"href":"/orders"`)) {
+		t.Fatalf("persisted actions: %s", b)
+	}
+	code, b = request(http.MethodPost, "/v1/assistant/sessions/"+sess.ID.String()+"/messages", string(encoded(map[string]any{"text": "hello", "page": strings.Repeat("x", 201)})))
+	if code != 400 {
+		t.Fatalf("page contract: %d %s", code, b)
+	}
 	s.options.MonthlyLimitUSD = 0
 	code, b = request(http.MethodPost, "/v1/assistant/sessions/"+sess.ID.String()+"/messages", `{"text":"import menu"}`)
 	if code != 429 {
@@ -396,7 +412,7 @@ func TestLiveToolOrchestrationAndExtraction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if turn.Messages[1].Content != "No stores yet." || len(f.requests) != 2 || len(f.requests[0].Tools) != 3 {
+	if turn.Messages[1].Content != "No stores yet." || len(f.requests) != 2 || len(f.requests[0].Tools) != 11 {
 		t.Fatal("tool loop did not run")
 	}
 	last := f.requests[1].Messages[len(f.requests[1].Messages)-1]
@@ -587,5 +603,49 @@ func TestNormalizePricesAndImportIntent(t *testing.T) {
 		if wantsImport(MessageInput{Text: text}) != want {
 			t.Fatalf("wantsImport(%q) != %v", text, want)
 		}
+	}
+}
+
+func TestMergeEditsLimitsReviewerChanges(t *testing.T) {
+	store, variant, other := uuid.New(), uuid.New(), uuid.New()
+	base, _ := json.Marshal(StockDraft{Adjustments: []StockChange{{StoreID: store, VariantID: variant, ProductName: "Rice", CurrentOnHand: 3, NewOnHand: 40, Reason: "Restock"}}})
+	edited, _ := json.Marshal(StockDraft{Adjustments: []StockChange{{StoreID: store, VariantID: variant, ProductName: "Tampered", CurrentOnHand: 99, NewOnHand: 25, Reason: "Weekend"}}})
+	merged, err := mergeEdits("inventory_adjust", base, edited)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got StockDraft
+	json.Unmarshal(merged, &got)
+	if row := got.Adjustments[0]; row.NewOnHand != 25 || row.Reason != "Weekend" || row.ProductName != "Rice" || row.CurrentOnHand != 3 {
+		t.Fatalf("only new_on_hand and reason may change: %+v", row)
+	}
+	added, _ := json.Marshal(StockDraft{Adjustments: []StockChange{{StoreID: store, VariantID: other, NewOnHand: 5}}})
+	if _, err := mergeEdits("inventory_adjust", base, added); err == nil {
+		t.Fatal("added row accepted")
+	}
+	hoursBase, _ := json.Marshal(HoursDraft{StoreID: store, Hours: []Hours{{DayOfWeek: 1, OpensAt: "09:00", ClosesAt: "17:00"}}})
+	moved, _ := json.Marshal(HoursDraft{StoreID: other, Hours: []Hours{{DayOfWeek: 1, OpensAt: "08:00", ClosesAt: "22:00"}}})
+	if _, err := mergeEdits("store_hours_update", hoursBase, moved); err == nil {
+		t.Fatal("store change accepted")
+	}
+}
+
+func TestNormalizeTimeAndHours(t *testing.T) {
+	for in, want := range map[string]string{"8am": "08:00", "10pm": "22:00", "8:30 pm": "20:30", "12am": "00:00", "12pm": "12:00", "0800": "08:00", "20:00": "20:00", "noon": "12:00"} {
+		if got := normalizeTime(in); got != want {
+			t.Fatalf("normalizeTime(%q) = %q, want %q", in, got, want)
+		}
+	}
+	hours := normalizeHours([]Hours{{DayOfWeek: 6, OpensAt: "8am", ClosesAt: "10pm"}, {DayOfWeek: 0, Closed: true}})
+	if err := validateHours(hours); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEnsureCategoriesAddsMissing(t *testing.T) {
+	d := Draft{Categories: []DraftCategory{{"drinks", "Drinks"}}, Products: []DraftProduct{{Name: "Jollof", CategoryKey: "main-dishes"}, {Name: "Puff", CategoryKey: ""}, {Name: "Chapman", CategoryKey: "drinks"}}}
+	d.EnsureCategories()
+	if len(d.Categories) != 3 || d.Categories[1].Name != "Main dishes" || d.Products[1].CategoryKey != "other" {
+		t.Fatalf("unexpected categories %+v", d.Categories)
 	}
 }

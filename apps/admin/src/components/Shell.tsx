@@ -1,3 +1,5 @@
+import { ZidiProvider } from './assistant/ZidiProvider';
+import { ZidiLauncher } from './assistant/ZidiLauncher';
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { ArrowRight, PanelLeft, Search, Bell, Bot, Boxes, Building2, ClipboardCheck, CreditCard, FileClock, Home, LifeBuoy, LogOut, Menu, MessageSquareText, PackageSearch, Settings, ShieldCheck, ShoppingBag, Sparkles, Store, Users, X, type LucideIcon } from "lucide-react";
@@ -204,7 +206,7 @@ export function Shell() {
   const accountInitial = String(user.email || roleLabel(user.role)).slice(0, 1).toUpperCase();
 
   return (
-    <div className={compact ? "app-shell compact-sidebar" : "app-shell"}>
+    <ZidiProvider><div className={compact ? "app-shell compact-sidebar" : "app-shell"}>
       {mobileOpen ? <button className="sidebar-scrim" type="button" aria-label="Close navigation" onClick={() => setMobileOpen(false)} /> : null}
       <aside className={mobileOpen ? "sidebar open" : "sidebar"} aria-label="Primary navigation">
         <div className="brand">
@@ -265,6 +267,7 @@ export function Shell() {
         </Modal>
         {tourOpen && steps.length > 0 && <ProductTour key={tourKey} steps={steps} onClose={closeTour} />}
       </main>
-    </div>
+      <ZidiLauncher key={`${user.organization_id}:${user.id}`} />
+    </div></ZidiProvider>
   );
 }

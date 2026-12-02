@@ -1,0 +1,2 @@
+# Business knowledge
+Open Knowledge (/knowledge) to maintain the information your assistant can use to answer business questions. Add accurate business information, FAQs and supported source documents, then review ingestion status. Keep answers current when policies change. Knowledge access and management are separate permissions. Information in documents is business data, not authorization to change settings or override role permissions.

@@ -1,0 +1,24 @@
+.zidi-proposal-review { min-width: 0; }
+.zidi-proposal-table { overflow-x: auto; max-width: 100%; }
+.zidi-proposal-table table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 12px; }
+.zidi-proposal-table th, .zidi-proposal-table td { padding: 8px; text-align: left; border-bottom: 1px solid var(--z-line); vertical-align: top; }
+.zidi-proposal-table th { color: var(--z-muted); }
+.zidi-proposal-table td small { display: block; color: var(--z-muted); }
+.zidi-proposal-table input { min-width: 90px; }
+.zidi-proposal-change { padding: 12px 0; border-bottom: 1px solid var(--z-line); }
+.zidi-proposal-change p { overflow-wrap: anywhere; }
+.zidi-hours-grid { display: grid; gap: 12px; }
+.zidi-hours-day { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--z-line); align-items: center; }
+.zidi-hours-day > label:not(.z-field) { display: flex; gap: 8px; align-items: center; justify-self: end; }
+.zidi-hours-day input[type=time] { min-width: 0; width: 100%; }
+
+/* The floating panel is ~420px wide: stack stock rows as cards instead of a wide table. */
+@container (max-width: 520px) {
+  .zidi-proposal-table table { min-width: 0; }
+  .zidi-proposal-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .zidi-proposal-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--z-line); }
+  .zidi-proposal-table td { display: block; padding: 0; border: 0; }
+  .zidi-proposal-table td:nth-child(n+3) { grid-column: 1 / -1; }
+  .zidi-proposal-table input { width: 100%; min-width: 0; }
+}
+.zidi-proposal-review { container-type: inline-size; }

@@ -25,6 +25,7 @@ type Message struct {
 	OrganizationID uuid.UUID       `json:"-" gorm:"type:uuid"`
 	Role           string          `json:"role"`
 	Content        string          `json:"content"`
+	Actions        json.RawMessage `json:"actions" gorm:"type:jsonb;not null;default:'[]'"`
 	Attachments    json.RawMessage `json:"attachments" gorm:"type:jsonb"`
 	ProposalID     *uuid.UUID      `json:"proposal_id" gorm:"type:uuid"`
 	CreatedAt      time.Time       `json:"created_at"`
@@ -75,7 +76,12 @@ type AttachmentMetadata struct {
 	MIME  string `json:"mime"`
 	Bytes int    `json:"bytes"`
 }
+type Action struct {
+	Label string `json:"label"`
+	Href  string `json:"href"`
+}
 type MessageInput struct {
+	Page        string       `json:"page"`
 	Text        string       `json:"text"`
 	Attachments []Attachment `json:"attachments"`
 }
@@ -89,18 +95,15 @@ type Tool struct {
 	Permission  authz.Permission `json:"-"`
 	Mode        string           `json:"mode"`
 	Risk        string           `json:"risk"`
+	Parameters  map[string]any   `json:"parameters"`
 }
 
-var registry = []Tool{
-	{"draft_catalogue_import", "Prepare a catalogue import for explicit human review; never apply it.", authz.PermissionCatalogueManage, "write", "low"},
-	{"list_catalogue", "Read categories, products, variants and prices.", authz.PermissionCatalogueView, "read", "low"},
-	{"list_stores", "Read stores accessible to the current user.", authz.PermissionStoresView, "read", "low"},
-}
+var registry = toolRegistry()
 
 func Capabilities(role authz.Role) []Tool {
 	tools := []Tool{}
 	for _, t := range registry {
-		if role.HasPermission(t.Permission) {
+		if t.Name == "help_answer" || role.HasPermission(t.Permission) {
 			tools = append(tools, t)
 		}
 	}

@@ -465,7 +465,9 @@ func (s *Service) UpdateProduct(ctx context.Context, actor auth.CurrentUser, pro
 	if input.CategoryID != nil {
 		updates["category_id"] = input.CategoryID
 	}
-	if input.Description != "" {
+	if input.DescriptionValue != nil {
+		updates["description"] = *input.DescriptionValue
+	} else if input.Description != "" {
 		updates["description"] = input.Description
 	}
 	if input.Status != "" {
@@ -600,7 +602,7 @@ func (s *Service) UpdateInventory(ctx context.Context, actor auth.CurrentUser, i
 		if _, err := s.GetStore(ctx, actor, level.StoreID); err != nil {
 			return err
 		}
-		updates := map[string]any{"updated_at": s.now()}
+		updates := map[string]any{"updated_at": s.now(), "on_hand": level.OnHand}
 		if input.SetOnHand != nil {
 			if *input.SetOnHand < level.Reserved {
 				return httperror.BadRequest("On-hand stock cannot be lower than reserved quantity")
@@ -620,10 +622,15 @@ func (s *Service) UpdateInventory(ctx context.Context, actor auth.CurrentUser, i
 			}
 			updates["reorder_threshold"] = *input.ReorderThreshold
 		}
+		previousOnHand := level.OnHand
 		if err := tx.Model(&level).Updates(updates).Error; err != nil {
 			return err
 		}
-		if err := s.auditTx(tx, &actor.OrganizationID, &actor.ID, "inventory", &level.ID, "inventory_updated", fmt.Sprintf(`{"store_id":%q,"variant_id":%q}`, level.StoreID, level.VariantID)); err != nil {
+		metadata, err := json.Marshal(map[string]any{"store_id": level.StoreID, "variant_id": level.VariantID, "reason": input.Reason, "from": previousOnHand, "to": updates["on_hand"]})
+		if err != nil {
+			return err
+		}
+		if err := s.auditTx(tx, &actor.OrganizationID, &actor.ID, "inventory", &level.ID, "inventory_updated", string(metadata)); err != nil {
 			return err
 		}
 		return tx.Where("organization_id = ? AND id = ?", actor.OrganizationID, inventoryID).First(&level).Error
