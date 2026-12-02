@@ -63,7 +63,7 @@ async function request<T>(method: string, path: string, body?: JsonBody): Promis
       clearStoredToken();
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     }
-    throw new Error(message);
+    throw Object.assign(new Error(message), { status: response.status });
   }
 
   return response.json() as Promise<ApiDataResponse<T>>;

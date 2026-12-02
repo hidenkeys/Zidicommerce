@@ -131,7 +131,7 @@ export function CataloguePage() {
       </Drawer>
       <p className="result-count">{filtered.length} product{filtered.length === 1 ? "" : "s"}</p>
       {loading ? <LoadingState label="Loading catalogue" /> : filtered.length === 0 ? (
-        <EmptyState title={products.length ? "No matching products" : "No products yet"} body={products.length ? "Try another search or category." : "Add your first product to start taking orders."} action={canManageCatalogue ? <button type="button" className="primary" onClick={startCreate}>{products.length ? "Add product" : "Add your first product"}</button> : undefined} />
+        <EmptyState title={products.length ? "No matching products" : "No products yet"} body={products.length ? "Try another search or category." : "Add your first product to start taking orders."} action={<div className="page-actions">{!products.length ? <Button variant="primary" onClick={() => setAssistantOpen(true)}>Import with Zidi</Button> : null}{canManageCatalogue ? <Button variant={products.length ? "primary" : "secondary"} onClick={startCreate}>Add product</Button> : null}</div>} />
       ) : (
         <ul className="product-grid">{filtered.map((product) => {
           const variants = Array.isArray(product.variants) ? (product.variants as Row[]) : [];

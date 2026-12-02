@@ -9,7 +9,7 @@ export function currencyFactor(currency: string) {
   catch { return 100; }
 }
 
-export function CatalogueDraftReview({ proposal, canWrite = true, onApplied }: { proposal: Proposal; canWrite?: boolean; onApplied?: () => void }) {
+export function CatalogueDraftReview({ proposal, canWrite = true, canApply = true, onApplied }: { proposal: Proposal; canWrite?: boolean; canApply?: boolean; onApplied?: (result: Record<string, unknown>) => void }) {
   const [current, setCurrent] = useState(proposal);
   const [payload, setPayload] = useState<CataloguePayload>(() => structuredClone(proposal.payload));
   const [onlyCheck, setOnlyCheck] = useState(false);
@@ -36,9 +36,9 @@ export function CatalogueDraftReview({ proposal, canWrite = true, onApplied }: {
     });
   }
   async function apply() {
-    if (disabled || !valid) return;
+    if (disabled || !canApply || !valid) return;
     setBusy(true); setError("");
-    try { const response = await assistantApi.applyProposal(current.id, payload); setCurrent({ ...response.proposal, result: response.result }); setConfirm(false); onApplied?.(); }
+    try { const response = await assistantApi.applyProposal(current.id, payload); setCurrent({ ...response.proposal, result: response.result }); setConfirm(false); onApplied?.(response.result); }
     catch (reason) { setError(reason instanceof Error ? reason.message : "Could not apply this draft. Please try again."); setConfirm(false); }
     finally { setBusy(false); }
   }
@@ -67,8 +67,9 @@ export function CatalogueDraftReview({ proposal, canWrite = true, onApplied }: {
       })}
     </fieldset>
     {error ? <ErrorState title="Draft could not be updated" body={error} /> : null}
-    <div className="zidi-draft-actions"><Button type="button" variant="primary" disabled={disabled || !valid} onClick={() => setConfirm(true)}>Apply catalogue</Button><Button type="button" disabled={disabled} loading={busy} onClick={() => void discard()}>Discard</Button></div>
+    {canWrite && !canApply && current.status === "pending" && <p className="zidi-assistant-notice" role="note">An organization administrator must apply catalogue changes. Share this draft with them.</p>}
+    <div className="zidi-draft-actions"><Button type="button" variant="primary" disabled={disabled || !canApply || !valid} onClick={() => setConfirm(true)}>Apply catalogue</Button><Button type="button" disabled={disabled} loading={busy} onClick={() => void discard()}>Discard</Button></div>
     {!valid && current.status === "pending" ? <p className="zidi-assistant-muted">Add at least one product, with names and valid prices for every variant.</p> : null}
-    <Modal open={confirm} title="Apply catalogue draft?" description={`Add ${payload.products.length} products to your catalogue with the names and prices shown in this draft.`} onClose={() => !busy && setConfirm(false)} footer={<><Button type="button" disabled={busy} onClick={() => setConfirm(false)}>Cancel</Button><Button type="button" variant="primary" disabled={disabled || !valid} loading={busy} onClick={() => void apply()}>Confirm apply</Button></>} />
+    <Modal open={confirm} title="Apply catalogue draft?" description={`Add ${payload.products.length} products to your catalogue with the names and prices shown in this draft.`} onClose={() => !busy && setConfirm(false)} footer={<><Button type="button" disabled={busy} onClick={() => setConfirm(false)}>Cancel</Button><Button type="button" variant="primary" disabled={disabled || !canApply || !valid} loading={busy} onClick={() => void apply()}>Confirm apply</Button></>} />
   </section>;
 }

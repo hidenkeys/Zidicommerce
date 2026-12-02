@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { availableTourSteps, tourStorageKey, shouldStartTour, persistTour } from "../src/lib/onboarding.ts";
+import { availableTourSteps, tourStorageKey, shouldStartTour, persistTour, tourSteps } from "../src/lib/onboarding.ts";
 import { hasPermission } from "../src/lib/permissions.ts";
 import { checklistProgress } from "../src/lib/readiness.ts";
 test("tour includes only visible permission-filtered navigation, in tour order", () => {
@@ -40,4 +40,11 @@ test("restricted roles never receive tour steps for denied navigation permission
   assert.deepEqual(stepsFor("store_manager").map(step=>step.id),["overview","catalogue","flows","conversations","team"]);
   assert.equal(stepsFor("viewer").length,7);
   assert.deepEqual(stepsFor("unknown"),[]);
+});
+
+test("tour includes Zidi menu import anchored to the onboarding card", () => {
+  const step = tourSteps.find(step => step.region === "zidi-onboarding");
+  assert.ok(step);
+  assert.match(step.body, /menu/i);
+  assert.equal(step.path, "/setup");
 });

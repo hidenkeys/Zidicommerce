@@ -54,3 +54,17 @@
   .zidi-composer .help-text { font-size: 11px; }
   .zidi-chat-log { min-height: 80px; }
 }
+
+.zidi-chat-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--z-muted); font-size: 12px; }
+.zidi-message--pending > div { border: 1px dashed var(--z-control-border); }
+.zidi-message--failed > div { border: 1px solid var(--z-danger); }
+.zidi-message small { display: block; color: var(--z-muted); font-size: 12px; }
+.zidi-message-retry { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.zidi-composer textarea { border: 0; border-radius: 0; background: transparent; box-shadow: none; padding: 4px 0; }
+.zidi-composer-info { display: none; justify-self: start; }
+@media (max-width: 600px) {
+  .zidi-composer textarea { min-height: 52px; }
+  .zidi-composer-info { display: inline-flex; }
+  .zidi-composer .help-text { display: none; }
+  .zidi-composer .help-text.is-open { display: block; }
+}

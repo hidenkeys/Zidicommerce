@@ -12,3 +12,18 @@
 .onboarding-readiness h2 { margin: 0; }
 .onboarding-readiness .page-actions { flex-wrap: wrap; }
 @media (prefers-reduced-motion: reduce) { .product-tour *, .onboarding-readiness * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+.zidi-onboarding { min-width: 0; padding: var(--z-space-6); border-color: var(--z-primary-edge); background: var(--z-surface); color: var(--z-ink); }
+.zidi-onboarding-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--z-space-4); }
+.zidi-onboarding-head h2 { margin: var(--z-space-2) 0; }
+.zidi-onboarding-head p, .zidi-onboarding-footer small { color: var(--z-muted); }
+.zidi-onboarding-head p { margin-bottom: var(--z-space-4); }
+.zidi-onboarding-footer { display: flex; justify-content: space-between; align-items: center; gap: var(--z-space-4); border-top: 1px solid var(--z-line); padding-top: var(--z-space-4); margin-top: var(--z-space-4); }
+.zidi-onboarding-footer a { color: var(--z-focus); }
+.zidi-onboarding-success p { color: var(--z-muted); }
+/* Inline chat sizes to its content instead of reserving sheet height. */
+.zidi-onboarding .zidi-chat { min-height: 0; }
+.zidi-onboarding .zidi-chat-log { flex: 0 1 auto; min-height: 0; max-height: min(480px, 60dvh); }
+.dark .zidi-onboarding { background: var(--z-surface); border-color: var(--z-primary-edge); }
+@media (max-width: 768px) { .zidi-onboarding-footer { align-items: flex-start; flex-direction: column; } }
+@media (max-width: 600px) { .zidi-onboarding { padding: var(--z-space-4); } .zidi-onboarding-head { flex-wrap: wrap; } .zidi-onboarding-success .button { width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .zidi-onboarding *, .zidi-onboarding { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

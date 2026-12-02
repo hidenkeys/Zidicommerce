@@ -1,3 +1,4 @@
+import { ZidiOnboarding } from "../components/onboarding/ZidiOnboarding";
 import { FormEvent, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiGet, apiPost } from "../api/client";
@@ -10,7 +11,7 @@ import { merchantReadinessItems, readinessSections, type SetupStatus } from "../
 const labels: Record<string, { title: string; copy: string }> = {
   organization: { title: "Business profile", copy: "Confirm the identity, currency, and timezone used on orders." },
   stores: { title: "Store", copy: "Add the location customers order from." },
-  catalogue: { title: "Catalogue", copy: "Add products customers can buy." },
+  catalogue: { title: "Catalogue", copy: "Add products customers can buy, or let Zidi import your menu." },
   inventory: { title: "Inventory", copy: "Set how many of each product you have." },
   payments: { title: "Payments", copy: "Enable and test how customers will pay." },
   whatsapp: { title: "Customer channel", copy: "Connect WhatsApp when you are ready to receive customer messages." },
@@ -181,6 +182,7 @@ export function SetupPage() {
         <div className="progress-bar" role="progressbar" aria-label="Required setup completed" aria-valuemin={0} aria-valuemax={requiredItems.length} aria-valuenow={requiredDone}><span style={{ width: `${requiredItems.length ? (requiredDone / requiredItems.length) * 100 : 0}%` }} /></div>
         <ol className="setup-summary-hero__steps" aria-hidden="true">{items.map((item) => <li key={item.key} className={item.complete ? "done" : undefined} title={item.label} />)}</ol>
       </section> : null}
+      {!loading && setupStatus ? <ZidiOnboarding catalogueComplete={items.find(item => item.key === "catalogue")?.complete ?? true} canManageSetup={canManageSetup} onApplied={() => { void apiGet<SetupStatus>("/bot-setup/status").then(response => setSetupStatus(response.data)).catch(error => { setMessageTone("error"); setMessage(error instanceof Error ? error.message : "Could not refresh setup. Reload the page to check readiness."); }); }} /> : null}
       <div data-tour-region="setup-checklist" className="readiness-grid">{!loading && setupStatus ? readinessSections.map((section) => {
         const sectionItems = items.filter((item) => item.group === section.key);
         if (sectionItems.length === 0) return null;
