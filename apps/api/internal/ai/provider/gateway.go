@@ -102,9 +102,10 @@ func (p *GatewayChatProvider) Complete(ctx context.Context, request ChatRequest)
 			}
 			return ChatResponse{Message: result.Choices[0].Message, Usage: result.Usage}, nil
 		}
+		detail, _ := io.ReadAll(io.LimitReader(response.Body, 2048))
 		response.Body.Close()
 		if attempt == 2 || (response.StatusCode != 429 && response.StatusCode < 500) {
-			return ChatResponse{}, fmt.Errorf("AI gateway request failed with status %d", response.StatusCode)
+			return ChatResponse{}, &StatusError{Status: response.StatusCode, Detail: gatewayErrorDetail(detail)}
 		}
 		timer := time.NewTimer(time.Duration(attempt+1) * time.Second)
 		select {
@@ -115,4 +116,43 @@ func (p *GatewayChatProvider) Complete(ctx context.Context, request ChatRequest)
 		}
 	}
 	return ChatResponse{}, fmt.Errorf("AI gateway is unavailable")
+}
+
+// StatusError is a non-2xx gateway response. Detail is the provider's error
+// message (never request content or credentials), truncated for logs.
+type StatusError struct {
+	Status int
+	Detail string
+}
+
+func (e *StatusError) Error() string {
+	if e.Detail == "" {
+		return fmt.Sprintf("AI gateway request failed with status %d", e.Status)
+	}
+	return fmt.Sprintf("AI gateway request failed with status %d: %s", e.Status, e.Detail)
+}
+
+// Billed reports whether the provider may have charged for the request.
+// Client errors, including rate limits, are rejected before generation.
+func (e *StatusError) Billed() bool { return e.Status >= 500 }
+
+func gatewayErrorDetail(body []byte) string {
+	var parsed struct {
+		Error struct {
+			Message string `json:"message"`
+			Type    string `json:"type"`
+		} `json:"error"`
+	}
+	// Only a structured provider message is surfaced; raw bodies may echo request data.
+	text := ""
+	if json.Unmarshal(body, &parsed) == nil && parsed.Error.Message != "" {
+		text = parsed.Error.Message
+		if parsed.Error.Type != "" {
+			text = parsed.Error.Type + ": " + text
+		}
+	}
+	if len(text) > 300 {
+		text = text[:300]
+	}
+	return text
 }

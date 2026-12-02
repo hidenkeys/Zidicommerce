@@ -481,6 +481,7 @@ func TestApplyEditedDraftInventoryAndAuditRollback(t *testing.T) {
 func TestProviderReservationUnknownCostAndRoleToolRefusal(t *testing.T) {
 	s, a := fixture(t)
 	s.options.Mock = false
+	s.options.RequestReserveUSD = 20 // reserve the whole budget so unknown cost exhausts it
 	ctx := context.Background()
 	sess := sessionFor(t, s, a)
 	s.chat = &fakeProvider{responses: []provider.ChatResponse{{Message: provider.Message{Content: "Hello"}}}}
@@ -540,5 +541,51 @@ func TestTokenFallbackSettlesUsageAndFullSizeHTTPUpload(t *testing.T) {
 	if res.StatusCode != 200 {
 		raw, _ := io.ReadAll(res.Body)
 		t.Fatalf("full-size upload failed: %d %s", res.StatusCode, raw)
+	}
+}
+
+func TestRejectedProviderCallReleasesBoundedReservation(t *testing.T) {
+	s, a := fixture(t)
+	s.options.Mock = false
+	s.options.RequestReserveUSD = 1
+	sess := sessionFor(t, s, a)
+	s.chat = &failingProvider{err: &provider.StatusError{Status: 400, Detail: "invalid_request_error: bad input"}}
+	_, err := s.Chat(context.Background(), a, sess.ID, MessageInput{Text: "hello"})
+	status(t, err, 502)
+	var usage Usage
+	s.db.First(&usage)
+	if usage.Status != "failed" || usage.CostUSD != 0 {
+		t.Fatalf("rejected call should be free: %+v", usage)
+	}
+	s.chat = &failingProvider{err: &provider.StatusError{Status: 503}}
+	_, err = s.Chat(context.Background(), a, sess.ID, MessageInput{Text: "hello"})
+	status(t, err, 502)
+	var total float64
+	s.db.Model(&Usage{}).Select("COALESCE(SUM(cost_usd),0)").Scan(&total)
+	if total != 1 {
+		t.Fatalf("ambiguous failure should retain only the bounded reservation, got %v", total)
+	}
+}
+
+type failingProvider struct{ err error }
+
+func (f *failingProvider) Name() string  { return "failing" }
+func (f *failingProvider) Model() string { return "failing" }
+func (f *failingProvider) Complete(context.Context, provider.ChatRequest) (provider.ChatResponse, error) {
+	return provider.ChatResponse{}, f.err
+}
+
+func TestNormalizePricesAndImportIntent(t *testing.T) {
+	ngn, usd, jpy := 3500.0, 12.5, 900.0
+	d := Draft{Currency: "NGN", Products: []DraftProduct{{Variants: []DraftVariant{{Name: "Regular", Price: &ngn}, {Name: "US", Price: &usd, Currency: "USD"}, {Name: "JP", Price: &jpy, Currency: "JPY"}}}}}
+	d.NormalizePrices("NGN")
+	got := []int64{*d.Products[0].Variants[0].PriceMinor, *d.Products[0].Variants[1].PriceMinor, *d.Products[0].Variants[2].PriceMinor}
+	if got[0] != 350000 || got[1] != 1250 || got[2] != 900 || d.Products[0].Variants[0].Price != nil {
+		t.Fatalf("unexpected minor prices %v", got)
+	}
+	for text, want := range map[string]bool{"Add Jollof Rice for 3500": true, "add chapman 2000 under drinks": true, "What sold best last week?": false, "add a note": false} {
+		if wantsImport(MessageInput{Text: text}) != want {
+			t.Fatalf("wantsImport(%q) != %v", text, want)
+		}
 	}
 }

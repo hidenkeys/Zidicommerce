@@ -8,6 +8,7 @@ import (
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/commerce/core"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/httperror"
 	"io"
+	"math"
 	"regexp"
 	"strings"
 )
@@ -36,6 +37,9 @@ type DraftVariant struct {
 	Name       string `json:"name"`
 	PriceMinor *int64 `json:"price_minor"`
 	Currency   string `json:"currency"`
+	// Price is the model-facing major-unit price (e.g. 3500 for NGN 3,500).
+	// NormalizePrices converts it to PriceMinor; stored drafts never carry it.
+	Price *float64 `json:"price,omitempty"`
 }
 type DraftInventory struct {
 	StoreID     string `json:"store_id"`
@@ -196,7 +200,7 @@ func array(items any, max int) map[string]any {
 }
 func DraftSchema(inventory bool) map[string]any {
 	str := map[string]any{"type": "string"}
-	variant := object(map[string]any{"name": str, "price_minor": map[string]any{"type": []string{"integer", "null"}, "minimum": 0}, "currency": str}, "name", "price_minor", "currency")
+	variant := object(map[string]any{"name": str, "price": map[string]any{"type": []string{"number", "null"}, "minimum": 0, "description": "Price in major currency units exactly as written, e.g. 3500 for NGN 3,500 or 12.5 for USD 12.50"}, "currency": str}, "name", "price", "currency")
 	product := object(map[string]any{"key": str, "category_key": str, "name": str, "description": str, "variants": array(variant, 50), "confidence": map[string]any{"type": "string", "enum": []string{"high", "low"}}, "note": str, "photo_ref": str}, "key", "category_key", "name", "description", "variants", "confidence", "note")
 	props := map[string]any{"currency": str, "categories": array(object(map[string]any{"key": str, "name": str}, "key", "name"), 100), "products": array(product, 1000)}
 	if inventory {
@@ -206,4 +210,36 @@ func DraftSchema(inventory bool) map[string]any {
 }
 func summary(d Draft) string {
 	return fmt.Sprintf("Review %d categories and %d products before applying. Photos are reference-only.", len(d.Categories), len(d.Products))
+}
+
+// minorUnitDigits returns the ISO 4217 minor-unit exponent for common currencies.
+func minorUnitDigits(currency string) int {
+	switch strings.ToUpper(currency) {
+	case "JPY", "KRW", "VND", "UGX", "XAF", "XOF", "RWF", "CLP", "ISK":
+		return 0
+	case "BHD", "KWD", "OMR", "JOD", "TND":
+		return 3
+	}
+	return 2
+}
+
+// NormalizePrices converts model-supplied major-unit prices into minor units.
+func (d *Draft) NormalizePrices(defaultCurrency string) {
+	for pi := range d.Products {
+		for vi := range d.Products[pi].Variants {
+			v := &d.Products[pi].Variants[vi]
+			if v.Price != nil {
+				currency := v.Currency
+				if currency == "" {
+					currency = d.Currency
+				}
+				if currency == "" {
+					currency = defaultCurrency
+				}
+				minor := int64(math.Round(*v.Price * math.Pow10(minorUnitDigits(currency))))
+				v.PriceMinor = &minor
+				v.Price = nil
+			}
+		}
+	}
 }
