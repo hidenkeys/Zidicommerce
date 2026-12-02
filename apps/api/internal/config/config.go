@@ -73,6 +73,7 @@ type PaymentConfig struct {
 type AIConfig struct {
 	AssistantModel             string
 	AssistantImportModel       string
+	AssistantFallbackModel     string
 	AssistantMock              bool
 	AssistantMonthlyLimitUSD   float64
 	AssistantHourlyImportLimit int
@@ -250,6 +251,7 @@ func Load() (Config, error) {
 	cfg.AI.MaxToolCalls = maxToolCalls
 	cfg.AI.AssistantModel = getenv("AI_ASSISTANT_MODEL", cfg.AI.GatewayModel)
 	cfg.AI.AssistantImportModel = getenv("AI_ASSISTANT_IMPORT_MODEL", cfg.AI.AssistantModel)
+	cfg.AI.AssistantFallbackModel = strings.TrimSpace(os.Getenv("AI_ASSISTANT_FALLBACK_MODEL"))
 	cfg.AI.AssistantMock, err = strconv.ParseBool(getenv("AI_ASSISTANT_MOCK", "false"))
 	if err != nil {
 		return Config{}, errors.New("AI_ASSISTANT_MOCK must be a boolean")

@@ -170,9 +170,17 @@ func main() {
 	if strings.EqualFold(strings.TrimSpace(cfg.AI.Provider), "vercel_gateway") {
 		aiProvider = aiprovider.NewGatewayChatProvider(cfg.AI.GatewayAPIKey, cfg.AI.GatewayBaseURL, cfg.AI.GatewayModel)
 	}
+	assistantProvider := func(model string) aiprovider.ChatProvider {
+		primary := aiprovider.NewGatewayChatProvider(cfg.AI.GatewayAPIKey, cfg.AI.GatewayBaseURL, model)
+		if cfg.AI.AssistantFallbackModel == "" || cfg.AI.AssistantFallbackModel == model {
+			return primary
+		}
+		primary.FailFastOnRateLimit = true
+		return &aiprovider.FallbackChatProvider{Primary: primary, Fallback: aiprovider.NewGatewayChatProvider(cfg.AI.GatewayAPIKey, cfg.AI.GatewayBaseURL, cfg.AI.AssistantFallbackModel)}
+	}
 	assistantService := assistant.NewService(db, commerceService,
-		aiprovider.NewGatewayChatProvider(cfg.AI.GatewayAPIKey, cfg.AI.GatewayBaseURL, cfg.AI.AssistantModel),
-		aiprovider.NewGatewayChatProvider(cfg.AI.GatewayAPIKey, cfg.AI.GatewayBaseURL, cfg.AI.AssistantImportModel),
+		assistantProvider(cfg.AI.AssistantModel),
+		assistantProvider(cfg.AI.AssistantImportModel),
 		assistant.Options{Model: cfg.AI.AssistantModel, ImportModel: cfg.AI.AssistantImportModel, Mock: cfg.AI.AssistantMock, MonthlyLimitUSD: cfg.AI.AssistantMonthlyLimitUSD, HourlyImportLimit: cfg.AI.AssistantHourlyImportLimit})
 	aiService := ai.NewService(db, commerceService, aiProvider, cfg.AI.MaxToolCalls)
 	var embeddingProvider ai.EmbeddingProvider

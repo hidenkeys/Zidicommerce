@@ -17,6 +17,9 @@ type GatewayChatProvider struct {
 	baseURL string
 	model   string
 	client  *http.Client
+	// FailFastOnRateLimit returns a 429 immediately instead of retrying, so a
+	// FallbackChatProvider can switch models without waiting.
+	FailFastOnRateLimit bool
 }
 
 func NewGatewayChatProvider(key, baseURL, model string) *GatewayChatProvider {
@@ -105,7 +108,7 @@ func (p *GatewayChatProvider) Complete(ctx context.Context, request ChatRequest)
 		}
 		detail, _ := io.ReadAll(io.LimitReader(response.Body, 2048))
 		response.Body.Close()
-		if attempt == 2 || (response.StatusCode != 429 && response.StatusCode < 500) {
+		if attempt == 2 || (response.StatusCode != 429 && response.StatusCode < 500) || (response.StatusCode == 429 && p.FailFastOnRateLimit) {
 			return ChatResponse{}, &StatusError{Status: response.StatusCode, Detail: gatewayErrorDetail(detail)}
 		}
 		wait := time.Duration(attempt+1) * time.Second
