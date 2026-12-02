@@ -2,6 +2,10 @@
 package core
 
 var migrationOrganizationDeleteOrder = []string{
+	"assistant_ai_usage",
+	"assistant_messages",
+	"assistant_proposals",
+	"assistant_sessions",
 	"audit_logs",
 	"background_jobs",
 	"bot_actions",

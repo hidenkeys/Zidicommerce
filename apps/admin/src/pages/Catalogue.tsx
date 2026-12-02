@@ -1,3 +1,5 @@
+import { ZidiAssistantSheet } from "../components/assistant/ZidiAssistantSheet";
+import { Button } from "../components/ui";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { apiGet, apiPatch, apiPost } from "../api/client";
 import { useAuth } from "../auth";
@@ -15,6 +17,7 @@ export function CataloguePage() {
   const [message, setMessage] = useState("");
   const [flash, setFlash] = useState("");
   const [open, setOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Row | null>(null);
@@ -107,8 +110,9 @@ export function CataloguePage() {
     <Page
       title="Catalogue"
       description="The products and variants customers can order through your business."
-      actions={<><button type="button" onClick={() => setCategoriesOpen(true)}>Categories</button>{canManageCatalogue ? <button type="button" className="primary" onClick={startCreate}>Add product</button> : null}</>}
+      actions={<><Button onClick={() => setAssistantOpen(true)}>Import with Zidi</Button><button type="button" onClick={() => setCategoriesOpen(true)}>Categories</button>{canManageCatalogue ? <button type="button" className="primary" onClick={startCreate}>Add product</button> : null}</>}
     >
+      <ZidiAssistantSheet open={assistantOpen} onClose={() => setAssistantOpen(false)} surface="app" page="catalogue" intro="Tell me what to add, paste your menu with prices, or upload a PDF, photo or spreadsheet." suggestedPrompts={["Import my menu", "Help me organise my products", "What files can I upload?"]} onApplied={() => { void load(); }} />
       <Flash message={message} />
       <Flash message={flash} tone="success" />
       <FilterBar>

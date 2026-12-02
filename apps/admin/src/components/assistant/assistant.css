@@ -1,0 +1,56 @@
+.zidi-chat { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: min(640px, 70dvh); color: var(--z-ink); }
+.zidi-chat p { margin: 0; }
+.zidi-assistant-muted { color: var(--z-muted); font-size: 13px; line-height: 1.5; }
+.zidi-assistant-notice { padding: 12px 14px; border-radius: var(--z-radius-control); background: var(--z-info-bg); color: var(--z-ink); font-size: 13px; line-height: 1.5; }
+.zidi-message { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.zidi-message--user { justify-content: flex-end; }
+.zidi-thinking { display: flex; align-items: center; gap: 10px; color: var(--z-muted); font-size: 13px; }
+.zidi-prompts, .zidi-composer-actions, .zidi-draft-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.zidi-prompts button { text-align: left; white-space: normal; font-size: 13px; }
+.zidi-composer { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--z-control-border); border-radius: var(--z-radius-panel); background: var(--z-surface); }
+.zidi-composer textarea { width: 100%; resize: vertical; min-height: 88px; max-height: 220px; }
+.zidi-composer-actions { justify-content: space-between; }
+.zidi-draft { display: grid; gap: 16px; min-width: 0; margin-top: 16px; padding-top: 20px; border-top: 1px solid var(--z-line); }
+.zidi-draft header { display: grid; gap: 8px; }
+.zidi-draft header p { margin: 0; line-height: 1.5; }
+.zidi-draft-filter { display: flex; gap: 10px; align-items: center; font-size: 13px; }
+.zidi-draft-fields { display: grid; gap: 20px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.zidi-draft-category { min-width: 0; }
+.zidi-draft-category h4 { margin: 0 0 12px; font-size: 13px; color: var(--z-muted); }
+.zidi-draft-product { display: grid; gap: 12px; padding: 16px 0; border-top: 1px solid var(--z-line); }
+.zidi-draft-product--check { border-top-color: var(--z-warning); }
+.zidi-draft-warning { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--z-warning); font-size: 12px; }
+.zidi-draft-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.zidi-draft-grid .z-field { min-width: 0; }
+.zidi-draft-product > button { justify-self: start; }
+.zidi-draft-actions { padding-top: 12px; border-top: 1px solid var(--z-line); }
+.zidi-chat :is(button,input,select,textarea):focus-visible { outline: 3px solid var(--z-focus); outline-offset: 3px; }
+@media (max-width: 640px) {
+  .zidi-chat { min-height: 56dvh; }
+  .zidi-draft-grid { grid-template-columns: minmax(0, 1fr); }
+  .zidi-composer { padding: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zidi-chat *, .zidi-draft * { scroll-behavior: auto; animation: none; transition: none; }
+}
+.sheet-body:has(> .zidi-chat) { display: flex; flex-direction: column; overflow: hidden; }
+.sheet-body > .zidi-chat { flex: 1; min-height: 0; height: 100%; }
+.zidi-chat-log { flex: 1 1 auto; min-height: 100px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 18px; padding: 2px; }
+.zidi-avatar { width: 32px; height: 32px; flex: 0 0 32px; }
+.zidi-avatar svg { display: block; width: 100%; height: 100%; }
+.zidi-avatar path { fill: var(--z-ink); }
+.zidi-message > div { min-width: 0; max-width: calc(100% - 42px); overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.6; font-size: 14px; }
+.zidi-message--user > div { max-width: 90%; padding: 12px 16px; border-radius: 16px 16px 4px 16px; background: var(--z-selected); }
+.zidi-attachment-list { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.zidi-attachment-list:empty { display: none; }
+.zidi-attachment-list li { display: inline-flex; min-width: 0; max-width: 100%; gap: 6px; align-items: center; padding: 4px 8px; border: 1px solid var(--z-line); border-radius: var(--z-radius-control); background: var(--z-surface-subtle); font-size: 12px; overflow-wrap: anywhere; }
+.zidi-attachment-list li span { min-width: 0; }
+.zidi-attachment-list .icon-button { width: 32px; min-height: 32px; flex-shrink: 0; }
+.zidi-readonly { padding: 12px 14px; border-radius: var(--z-radius-control); background: var(--z-info-bg); color: var(--z-ink); font-size: 13px; line-height: 1.5; }
+.zidi-composer.is-dragging { outline: 3px solid var(--z-focus); outline-offset: 2px; background: var(--z-info-bg); }
+@media (max-width: 640px) {
+  .drawer.sheet:has(.zidi-chat) { height: 92dvh; }
+  .zidi-chat { gap: 12px; }
+  .zidi-composer .help-text { font-size: 11px; }
+  .zidi-chat-log { min-height: 80px; }
+}

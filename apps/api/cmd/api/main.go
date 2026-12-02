@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/ai"
 	aiprovider "github.com/hidenkeys/zidicommerce/apps/api/internal/ai/provider"
+	"github.com/hidenkeys/zidicommerce/apps/api/internal/assistant"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/auth"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/bot"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/channelplatform"
@@ -169,6 +170,10 @@ func main() {
 	if strings.EqualFold(strings.TrimSpace(cfg.AI.Provider), "vercel_gateway") {
 		aiProvider = aiprovider.NewGatewayChatProvider(cfg.AI.GatewayAPIKey, cfg.AI.GatewayBaseURL, cfg.AI.GatewayModel)
 	}
+	assistantService := assistant.NewService(db, commerceService,
+		aiprovider.NewGatewayChatProvider(cfg.AI.GatewayAPIKey, cfg.AI.GatewayBaseURL, cfg.AI.AssistantModel),
+		aiprovider.NewGatewayChatProvider(cfg.AI.GatewayAPIKey, cfg.AI.GatewayBaseURL, cfg.AI.AssistantImportModel),
+		assistant.Options{Model: cfg.AI.AssistantModel, ImportModel: cfg.AI.AssistantImportModel, Mock: cfg.AI.AssistantMock, MonthlyLimitUSD: cfg.AI.AssistantMonthlyLimitUSD, HourlyImportLimit: cfg.AI.AssistantHourlyImportLimit})
 	aiService := ai.NewService(db, commerceService, aiProvider, cfg.AI.MaxToolCalls)
 	var embeddingProvider ai.EmbeddingProvider
 	embeddingsEnabled := cfg.AI.EmbeddingsEnabled
@@ -282,6 +287,7 @@ func main() {
 		Runtime:      runtimeengine.NewHandler(runtimeService),
 		Field:        fieldservice.NewHandler(fieldService),
 		AI:           ai.NewHandler(aiService),
+		Assistant:    assistant.NewHandler(assistantService),
 	})
 
 	// Adopting a WhatsApp number is opt-in and idempotent. It exists because a

@@ -71,23 +71,28 @@ type PaymentConfig struct {
 }
 
 type AIConfig struct {
-	Provider              string
-	Model                 string
-	OllamaBaseURL         string
-	OllamaChatModel       string
-	GatewayAPIKey         string
-	GatewayBaseURL        string
-	GatewayModel          string
-	GroqAPIKey            string
-	GroqBaseURL           string
-	GroqModel             string
-	MaxToolCalls          int
-	EmbeddingsEnabled     bool
-	VectorSearchEnabled   bool
-	EmbeddingProvider     string
-	EmbeddingModel        string
-	EmbeddingDimensions   int
-	VectorSearchThreshold float64
+	AssistantModel             string
+	AssistantImportModel       string
+	AssistantMock              bool
+	AssistantMonthlyLimitUSD   float64
+	AssistantHourlyImportLimit int
+	Provider                   string
+	Model                      string
+	OllamaBaseURL              string
+	OllamaChatModel            string
+	GatewayAPIKey              string
+	GatewayBaseURL             string
+	GatewayModel               string
+	GroqAPIKey                 string
+	GroqBaseURL                string
+	GroqModel                  string
+	MaxToolCalls               int
+	EmbeddingsEnabled          bool
+	VectorSearchEnabled        bool
+	EmbeddingProvider          string
+	EmbeddingModel             string
+	EmbeddingDimensions        int
+	VectorSearchThreshold      float64
 }
 
 type ChannelConfig struct {
@@ -243,6 +248,21 @@ func Load() (Config, error) {
 		return Config{}, errors.New("AI_MAX_TOOL_CALLS must be a positive integer")
 	}
 	cfg.AI.MaxToolCalls = maxToolCalls
+	cfg.AI.AssistantModel = getenv("AI_ASSISTANT_MODEL", cfg.AI.GatewayModel)
+	cfg.AI.AssistantImportModel = getenv("AI_ASSISTANT_IMPORT_MODEL", cfg.AI.AssistantModel)
+	cfg.AI.AssistantMock, err = strconv.ParseBool(getenv("AI_ASSISTANT_MOCK", "false"))
+	if err != nil {
+		return Config{}, errors.New("AI_ASSISTANT_MOCK must be a boolean")
+	}
+	cfg.AI.AssistantMonthlyLimitUSD, err = strconv.ParseFloat(getenv("AI_ASSISTANT_MONTHLY_LIMIT_USD", "20"), 64)
+	if err != nil || !(cfg.AI.AssistantMonthlyLimitUSD >= 0) || cfg.AI.AssistantMonthlyLimitUSD > 1000000 {
+		return Config{}, errors.New("AI_ASSISTANT_MONTHLY_LIMIT_USD must be between 0 and 1000000")
+	}
+	cfg.AI.AssistantHourlyImportLimit, err = strconv.Atoi(getenv("AI_ASSISTANT_HOURLY_IMPORT_LIMIT", "10"))
+	if err != nil || cfg.AI.AssistantHourlyImportLimit < 1 {
+		return Config{}, errors.New("AI_ASSISTANT_HOURLY_IMPORT_LIMIT must be positive")
+	}
+
 	if cfg.AI.EmbeddingDimensions <= 0 {
 		return Config{}, errors.New("AI_EMBEDDING_DIMENSIONS must be a positive integer")
 	}

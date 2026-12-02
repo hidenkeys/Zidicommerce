@@ -241,3 +241,38 @@ func TestOrganizationHardDeleteConfiguration(t *testing.T) {
 		t.Fatal("only true may enable hard delete")
 	}
 }
+
+func TestAssistantConfigDefaultsOverridesAndValidation(t *testing.T) {
+	t.Setenv("JWT_SECRET", "test-assistant-config-secret")
+	t.Setenv("AI_GATEWAY_MODEL", "test-base")
+	t.Setenv("AI_ASSISTANT_MODEL", "")
+	t.Setenv("AI_ASSISTANT_IMPORT_MODEL", "")
+	t.Setenv("AI_ASSISTANT_MOCK", "false")
+	t.Setenv("AI_ASSISTANT_MONTHLY_LIMIT_USD", "20")
+	t.Setenv("AI_ASSISTANT_HOURLY_IMPORT_LIMIT", "10")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.AI.AssistantModel != "test-base" || cfg.AI.AssistantImportModel != "test-base" || cfg.AI.AssistantMonthlyLimitUSD != 20 || cfg.AI.AssistantHourlyImportLimit != 10 || cfg.AI.AssistantMock {
+		t.Fatal("incorrect assistant defaults")
+	}
+	t.Setenv("AI_ASSISTANT_MODEL", "test-chat")
+	t.Setenv("AI_ASSISTANT_IMPORT_MODEL", "test-extract")
+	t.Setenv("AI_ASSISTANT_MOCK", "true")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.AI.AssistantModel != "test-chat" || cfg.AI.AssistantImportModel != "test-extract" || !cfg.AI.AssistantMock {
+		t.Fatal("incorrect assistant overrides")
+	}
+	for _, tc := range []struct{ key, value string }{{"AI_ASSISTANT_MOCK", "invalid"}, {"AI_ASSISTANT_MONTHLY_LIMIT_USD", "NaN"}, {"AI_ASSISTANT_MONTHLY_LIMIT_USD", "-1"}, {"AI_ASSISTANT_MONTHLY_LIMIT_USD", "+Inf"}, {"AI_ASSISTANT_HOURLY_IMPORT_LIMIT", "0"}} {
+		t.Run(tc.key+tc.value, func(t *testing.T) {
+			t.Setenv(tc.key, tc.value)
+			if _, err := Load(); err == nil {
+				t.Fatal("invalid assistant config accepted")
+			}
+		})
+	}
+}

@@ -2,12 +2,12 @@ package httpapi
 
 import (
 	"database/sql"
-	"github.com/hidenkeys/zidicommerce/apps/api/internal/email"
 	"log/slog"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/cors"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/ai"
+	"github.com/hidenkeys/zidicommerce/apps/api/internal/assistant"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/auth"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/bot"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/channelplatform"
@@ -15,6 +15,7 @@ import (
 	whatsappadapter "github.com/hidenkeys/zidicommerce/apps/api/internal/channelplatform/whatsapp"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/commerce/core"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/config"
+	"github.com/hidenkeys/zidicommerce/apps/api/internal/email"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/fieldservice"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/httperror"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/organization"
@@ -37,12 +38,14 @@ type Dependencies struct {
 	Bot          *bot.Handler
 	Runtime      *runtimeengine.Handler
 	Field        *fieldservice.Handler
+	Assistant    *assistant.Handler
 	AI           *ai.Handler
 }
 
 func New(deps Dependencies) *fiber.App {
 	app := fiber.New(fiber.Config{
 		AppName:      deps.Config.AppName,
+		BodyLimit:    15 * 1024 * 1024,
 		ErrorHandler: httperror.Handler,
 	})
 
@@ -74,6 +77,9 @@ func New(deps Dependencies) *fiber.App {
 
 	protected.Get("/organizations/current", deps.OrgHandler.Current)
 	deps.Commerce.Register(protected)
+	if deps.Assistant != nil {
+		deps.Assistant.Register(protected)
+	}
 	if deps.Channels != nil {
 		deps.Channels.Register(protected)
 	}

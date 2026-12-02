@@ -32,6 +32,7 @@ VITE_API_BASE_URL=http://127.0.0.1:4325 npm --prefix "$ROOT" run build:field >"$
 cat > "$STATE/api.env" <<ENV
 APP_ENV=development
 ORGANIZATION_HARD_DELETE_ENABLED=true
+AI_ASSISTANT_MOCK=true
 SERVER_HOST=127.0.0.1
 SERVER_PORT=4325
 LOG_LEVEL=info
