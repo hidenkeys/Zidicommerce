@@ -1,3 +1,5 @@
+import { CountUp } from "../components/motion";
+import { formatCount } from "../lib/motion";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, ArrowRight, Bot as BotIcon, Boxes, Check, ClipboardCheck, CreditCard, MessageSquareText, PackageCheck, ShoppingBag, Truck, Users, Wallet, type LucideIcon } from "lucide-react";
@@ -20,7 +22,7 @@ type AttentionItem = { key: string; icon: LucideIcon; tag: string; tone: "warnin
 function moneyParts(minor: unknown, currency: string) {
   const formatted = money(minor, currency);
   const match = formatted.match(/^([^\d\s-]+)\s?(.*)$/);
-  return match ? { symbol: match[1], amount: match[2] } : { symbol: "", amount: formatted };
+  return match ? { symbol: match[1], amount: <CountUp value={Number(minor ?? 0) / 100} format={value => { const text = money(value * 100, currency); return text.match(/^([^\d\s-]+)\s?(.*)$/)?.[2] ?? text; }} /> } : { symbol: "", amount: <CountUp value={Number(minor ?? 0) / 100} format={value => money(value * 100, currency)} /> };
 }
 
 function todayLabel() {
@@ -165,10 +167,10 @@ export function OverviewPage() {
       <Page title={org?.name || "Field service"} eyebrow={todayLabel()} description="Requests, professionals, payments, and customer conversations at a glance.">
         <Flash message={message} />
         <MetricStrip label="Field service today" className="metric-strip--six">
-          <Metric icon={ClipboardCheck} tone="brand" label="Requests today" value={Number(fieldOverview.todays_requests ?? 0)} />
-          <Metric icon={Truck} tone="info" label="Active jobs" value={Number(fieldOverview.active_jobs ?? 0)} />
-          <Metric icon={Users} tone="success" label="Available handymen" value={Number(fieldOverview.available_providers ?? 0)} />
-          <Metric icon={Check} tone="neutral" label="Completed jobs" value={Number(fieldOverview.completed_jobs ?? 0)} />
+          <Metric icon={ClipboardCheck} tone="brand" label="Requests today" value={<CountUp value={Number(fieldOverview.todays_requests ?? 0)} format={formatCount} />} />
+          <Metric icon={Truck} tone="info" label="Active jobs" value={<CountUp value={Number(fieldOverview.active_jobs ?? 0)} format={formatCount} />} />
+          <Metric icon={Users} tone="success" label="Available handymen" value={<CountUp value={Number(fieldOverview.available_providers ?? 0)} format={formatCount} />} />
+          <Metric icon={Check} tone="neutral" label="Completed jobs" value={<CountUp value={Number(fieldOverview.completed_jobs ?? 0)} format={formatCount} />} />
           <Metric icon={CreditCard} tone="neutral" label="Booking fees" prefix={fees.symbol} value={fees.amount} />
           <Metric icon={Wallet} tone="success" label="Total revenue" prefix={revenue.symbol} value={revenue.amount} />
         </MetricStrip>
@@ -232,10 +234,10 @@ export function OverviewPage() {
 
       <div className="overview-section-head"><h2>Today</h2></div>
       <MetricStrip label="Today" className="overview-summary">
-        <Metric icon={ShoppingBag} tone="brand" label="Orders" value={todayOrders.length} to="/orders" dot={todayOrders.length ? "success" : "neutral"} hint={todayOrders.length === 0 ? "No orders yet" : "Created today"} />
+        <Metric icon={ShoppingBag} tone="brand" label="Orders" value={<CountUp value={todayOrders.length} format={formatCount} />} to="/orders" dot={todayOrders.length ? "success" : "neutral"} hint={todayOrders.length === 0 ? "No orders yet" : "Created today"} />
         <Metric icon={Wallet} tone="success" label="Confirmed revenue" prefix={revenue.symbol} value={revenue.amount} to="/orders" hint="Excludes unpaid and cancelled" />
-        <Metric icon={Truck} tone="info" label="Pending fulfilment" value={awaitingPrep + awaitingFulfilment} to="/orders" dot={awaitingPrep + awaitingFulfilment ? "warning" : "neutral"} hint="Paid through in transit" />
-        <Metric icon={MessageSquareText} tone="neutral" label="Unread messages" value={unreadConversations} to="/conversations" dot={waitingConversations ? "danger" : "success"} hint={waitingConversations ? `${waitingConversations} need a person` : "Inbox is covered"} />
+        <Metric icon={Truck} tone="info" label="Pending fulfilment" value={<CountUp value={awaitingPrep + awaitingFulfilment} format={formatCount} />} to="/orders" dot={awaitingPrep + awaitingFulfilment ? "warning" : "neutral"} hint="Paid through in transit" />
+        <Metric icon={MessageSquareText} tone="neutral" label="Unread messages" value={<CountUp value={unreadConversations} format={formatCount} />} to="/conversations" dot={waitingConversations ? "danger" : "success"} hint={waitingConversations ? `${waitingConversations} need a person` : "Inbox is covered"} />
       </MetricStrip>
 
       <section data-tour-region="attention" className="attention-queue" aria-labelledby="attention-title">

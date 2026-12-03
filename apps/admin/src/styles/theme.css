@@ -1,0 +1,15 @@
+/* Only colour properties transition during an actual theme change. */
+html.z-theme-switching *, html.z-theme-switching *::before, html.z-theme-switching *::after {
+  transition-property: background-color, color, border-color !important;
+  transition-duration: 200ms !important;
+  transition-timing-function: var(--z-ease-out) !important;
+}
+.z-theme-picker { border: 0; padding: 0; margin: 16px 0; }
+.z-theme-picker legend { color: var(--z-muted); font-size: 13px; margin-bottom: 8px; }
+.z-theme-picker > div { display: inline-flex; padding: 3px; gap: 3px; border: 1px solid var(--z-control-border); border-radius: var(--z-radius-control); background: var(--z-surface-subtle); }
+.z-theme-picker button { min-height: 36px; padding: 6px 16px; border: 1px solid transparent; border-radius: 7px; color: var(--z-ink); background: transparent; }
+.z-theme-picker button[aria-pressed="true"] { background: var(--z-primary); color: var(--z-on-primary); border-color: var(--z-primary-edge); }
+.z-theme-picker button:focus-visible { outline: 3px solid var(--z-focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  html.z-theme-switching *, html.z-theme-switching *::before, html.z-theme-switching *::after { transition: none !important; }
+}

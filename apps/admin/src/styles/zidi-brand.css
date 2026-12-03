@@ -5,11 +5,14 @@
  */
 
 :root {
+  --z-logo-mark: var(--z-ink);
   --surface-subtle: var(--z-surface-subtle);
   --accent: var(--z-focus);
   --accent-strong: var(--z-ink);
   --zidi-focus: var(--z-focus);
 }
+
+ .dark { --z-logo-mark: var(--z-brand); }
 
 body {
   font-family: var(--z-font);
@@ -43,7 +46,7 @@ button,
 
 button:hover:not(:disabled),
 .button:hover {
-  background: var(--z-neutral-50);
+  background: var(--z-surface-subtle);
   border-color: var(--z-muted);
   color: var(--z-ink);
 }
@@ -54,7 +57,7 @@ button[type="submit"],
   background: var(--z-primary);
   border-color: var(--z-primary-edge);
   color: var(--z-on-primary);
-  box-shadow: inset 0 -1px 0 rgba(23, 25, 26, 0.12);
+  box-shadow: var(--z-shadow-inset);
 }
 
 button.primary:hover:not(:disabled),
@@ -95,14 +98,14 @@ button:disabled {
 }
 
 .topbar .icon-button:hover:not(:disabled) {
-  background: var(--z-neutral-100);
+  background: var(--z-surface-subtle);
   border-color: transparent;
   color: var(--z-ink);
 }
 
 a {
   color: var(--z-ink);
-  text-decoration-color: var(--z-neutral-400);
+  text-decoration-color: var(--z-muted);
 }
 
 a:hover {
@@ -116,7 +119,7 @@ textarea {
   min-height: var(--z-control);
   border: 1px solid var(--z-control-border);
   border-radius: var(--z-radius-control);
-  background: var(--z-surface);
+  background: var(--z-input-bg);
   color: var(--z-ink);
   padding: 9px 12px;
 }
@@ -128,7 +131,7 @@ textarea {
 input:hover:not(:disabled),
 select:hover:not(:disabled),
 textarea:hover:not(:disabled) {
-  border-color: var(--z-neutral-600);
+  border-color: var(--z-control-border);
 }
 
 input:focus-visible,
@@ -503,7 +506,7 @@ input[type="radio"] {
 }
 
 .topbar .account-button:hover:not(:disabled) {
-  background: var(--z-accent-green-deep);
+  background: var(--z-success);
   color: var(--z-surface);
 }
 
@@ -667,7 +670,7 @@ input[type="radio"] {
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  background: var(--z-neutral-100);
+  background: var(--z-surface-subtle);
   color: var(--z-ink);
 }
 
@@ -708,7 +711,7 @@ input[type="radio"] {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--z-neutral-400);
+  background: var(--z-muted);
 }
 
 .metric-card__dot.tone-success { background: var(--z-success-dot); }
@@ -718,12 +721,12 @@ input[type="radio"] {
 
 .metric-card__go {
   margin-left: auto;
-  color: var(--z-neutral-400);
+  color: var(--z-muted);
   transition: transform var(--z-motion) ease, color var(--z-motion) ease;
 }
 
 a.metric-card:hover {
-  border-color: var(--z-neutral-300);
+  border-color: var(--z-control-border);
   background: var(--z-surface);
 }
 
@@ -816,8 +819,8 @@ a.metric-card:hover .metric-card__go {
 
 .badge,
 .badge.tone-neutral {
-  background: var(--z-neutral-100);
-  color: var(--z-neutral-700);
+  background: var(--z-surface-subtle);
+  color: var(--z-ink);
 }
 
 .badge.tone-success { background: var(--z-success-bg); color: var(--z-success); }
@@ -826,8 +829,8 @@ a.metric-card:hover .metric-card__go {
 .badge.tone-info { background: var(--z-info-bg); color: var(--z-info); }
 
 .status-dot {
-  background: var(--z-neutral-100);
-  color: var(--z-neutral-700);
+  background: var(--z-surface-subtle);
+  color: var(--z-ink);
 }
 
 .status-dot.live {
@@ -839,7 +842,7 @@ a.metric-card:hover .metric-card__go {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--z-neutral-400);
+  background: var(--z-muted);
 }
 
 .status-dot.live i {
@@ -928,7 +931,7 @@ tr.selected-row {
 }
 
 .tabs button:hover:not(:disabled) {
-  background: var(--z-neutral-100);
+  background: var(--z-surface-subtle);
   color: var(--z-ink);
 }
 
@@ -947,7 +950,7 @@ tr.selected-row {
 
 .tabs button span {
   margin-left: 2px;
-  background: var(--z-neutral-100);
+  background: var(--z-surface-subtle);
   color: var(--z-ink);
   font-weight: 700;
 }
@@ -964,7 +967,7 @@ tr.selected-row {
   gap: 8px;
   min-height: 200px;
   padding: 36px 24px;
-  border: 1px dashed var(--z-neutral-300);
+  border: 1px dashed var(--z-control-border);
   border-radius: var(--z-radius-card);
   background: var(--z-surface-subtle);
 }
@@ -1006,6 +1009,12 @@ tr.selected-row {
   font-size: 14px;
 }
 
+/* Button and link labels keep their control colour, not the muted description colour. */
+.empty-state button span:not(.empty-state__art),
+.empty-state a span:not(.empty-state__art) {
+  color: inherit;
+}
+
 .empty-state > a,
 .empty-state > button {
   margin-top: 8px;
@@ -1044,7 +1053,7 @@ tr.selected-row {
 
 .shell-results a:hover,
 .shell-results a:focus-visible {
-  background: var(--z-neutral-100);
+  background: var(--z-surface-subtle);
 }
 
 /* ---------- Overview: setup hero ---------- */
@@ -1317,7 +1326,7 @@ tr.selected-row {
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background: var(--z-neutral-100);
+  background: var(--z-surface-subtle);
   color: var(--z-ink);
 }
 
@@ -1439,7 +1448,7 @@ tr.selected-row {
 }
 
 .ops-tiles a:hover {
-  border-color: var(--z-neutral-300);
+  border-color: var(--z-control-border);
   background: var(--z-surface);
 }
 
@@ -1488,8 +1497,8 @@ tr.selected-row {
   gap: 12px;
   padding: 22px;
   border-radius: var(--z-radius-card);
-  background: var(--z-accent-green);
-  color: var(--z-surface);
+  background: var(--z-accent-green-deep);
+  color: var(--z-sidebar-strong);
 }
 
 .assistant-card__head {
@@ -1504,7 +1513,7 @@ tr.selected-row {
 }
 
 .assistant-card__head span {
-  color: color-mix(in srgb, var(--z-surface) 78%, transparent);
+  color: var(--z-sidebar-strong);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -1512,7 +1521,7 @@ tr.selected-row {
 }
 
 .assistant-card__head strong {
-  color: var(--z-surface);
+  color: var(--z-sidebar-strong);
   font-size: 18px;
   font-weight: 750;
 }
@@ -1529,13 +1538,13 @@ tr.selected-row {
 
 .assistant-card .status-dot {
   justify-self: start;
-  background: var(--z-accent-green-deep);
-  color: var(--z-surface);
+  background: var(--z-success-bg);
+  color: var(--z-success);
 }
 
 .assistant-card p {
   margin: 0;
-  color: color-mix(in srgb, var(--z-surface) 85%, transparent);
+  color: var(--z-sidebar-strong);
   font-size: 13px;
 }
 
@@ -1548,7 +1557,7 @@ tr.selected-row {
 }
 
 .assistant-card__actions > a:not(.button) {
-  color: var(--z-surface);
+  color: var(--z-sidebar-strong);
   font-size: 13px;
   font-weight: 600;
 }
@@ -1633,8 +1642,8 @@ tr.selected-row {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: var(--z-neutral-100);
-  color: var(--z-neutral-700);
+  background: var(--z-surface-subtle);
+  color: var(--z-ink);
   font-size: 12px;
   font-weight: 700;
 }
@@ -1756,14 +1765,14 @@ tr.selected-row {
 }
 
 .product-tile:hover {
-  border-color: var(--z-neutral-300);
-  box-shadow: 0 8px 24px rgba(23, 25, 26, 0.06);
+  border-color: var(--z-control-border);
+  box-shadow: var(--z-shadow-pop);
 }
 
 .product-tile__media {
   position: relative;
   aspect-ratio: 4 / 3;
-  background: var(--z-neutral-100);
+  background: var(--z-surface-subtle);
 }
 
 .product-tile__media img {
@@ -1779,8 +1788,8 @@ tr.selected-row {
   height: 100%;
   background:
     radial-gradient(circle at 78% 24%, var(--z-brand) 0 18px, transparent 19px),
-    var(--z-neutral-100);
-  color: var(--z-neutral-500);
+    var(--z-surface-subtle);
+  color: var(--z-muted);
   font-size: 40px;
   font-weight: 800;
 }
@@ -1789,7 +1798,7 @@ tr.selected-row {
   position: absolute;
   top: 10px;
   left: 10px;
-  box-shadow: 0 1px 2px rgba(23, 25, 26, 0.08);
+  box-shadow: var(--z-shadow-pop);
 }
 
 .product-tile__body {
@@ -1946,10 +1955,10 @@ a.setup-item:hover {
   place-items: center;
   width: 26px;
   height: 26px;
-  border: 2px solid var(--z-neutral-300);
+  border: 2px solid var(--z-control-border);
   border-radius: 50%;
   background: var(--z-surface);
-  color: var(--z-on-brand);
+  color: var(--z-ink);
   font-size: 13px;
   font-weight: 800;
 }
@@ -2101,7 +2110,7 @@ a.setup-item:hover {
   border-radius: 14px 14px 4px 14px;
   background: var(--z-wa-outgoing);
   color: var(--z-wa-ink);
-  box-shadow: 0 1px 1px rgba(23, 25, 26, 0.06);
+  box-shadow: var(--z-shadow-pop);
 }
 
 .thread .bubble.customer {
@@ -2114,7 +2123,7 @@ a.setup-item:hover {
 
 .thread .bubble.customer span,
 .thread .bubble span {
-  color: var(--z-neutral-600);
+  color: var(--z-muted);
 }
 
 .thread .bubble.internal {
@@ -2158,7 +2167,7 @@ td {
 .product-tile__placeholder {
   background:
     radial-gradient(circle at calc(100% - 22px) 22px, var(--z-brand) 0 7px, transparent 8px),
-    var(--z-neutral-100);
+    var(--z-surface-subtle);
 }
 
 /* =====================================================================
@@ -2191,7 +2200,7 @@ textarea {
 
 input::placeholder,
 textarea::placeholder {
-  color: var(--z-neutral-500);
+  color: var(--z-muted);
   font-weight: 400;
   opacity: 1;
 }
@@ -2388,7 +2397,7 @@ button.ghost,
 button.ghost:hover:not(:disabled),
 .button.ghost:hover {
   border-color: transparent;
-  background: var(--z-neutral-100);
+  background: var(--z-surface-subtle);
 }
 
 button.danger:hover:not(:disabled) {
@@ -2700,7 +2709,7 @@ button .zidi-loader i:nth-child(2) { background: currentColor; }
   display: block;
   height: 44px;
   border-radius: 12px;
-  background: linear-gradient(90deg, var(--z-neutral-100) 0%, var(--z-surface-subtle) 50%, var(--z-neutral-100) 100%);
+  background: linear-gradient(90deg, var(--z-surface-subtle) 0%, var(--z-surface-subtle) 50%, var(--z-surface-subtle) 100%);
   background-size: 200% 100%;
   animation: zidi-shimmer 1.4s ease-in-out infinite;
 }
@@ -2733,9 +2742,9 @@ button .zidi-loader i:nth-child(2) { background: currentColor; }
 .drawer-backdrop,
 .modal-backdrop {
   z-index: 100;
-  background: rgba(18, 20, 20, 0.44);
+  background: var(--z-overlay);
   backdrop-filter: blur(2px);
-  transition: opacity 220ms ease;
+  transition: opacity var(--z-duration-base) ease;
 }
 
 .drawer-backdrop[data-state="enter"],
@@ -2761,9 +2770,9 @@ button .zidi-loader i:nth-child(2) { background: currentColor; }
   border-left: 1px solid var(--z-line);
   border-radius: 24px 0 0 24px;
   background: var(--z-surface);
-  box-shadow: -24px 0 60px rgba(18, 20, 20, 0.18);
+  box-shadow: var(--z-shadow-pop);
   transform: translateX(0);
-  transition: transform 280ms cubic-bezier(.32, .72, 0, 1);
+  transition: transform var(--z-duration-slow) var(--z-ease-out);
 }
 
 .drawer.sheet.sheet--lg {
@@ -2776,7 +2785,7 @@ button .zidi-loader i:nth-child(2) { background: currentColor; }
 }
 
 .drawer-backdrop[data-state="exit"] .drawer.sheet {
-  transition-duration: 220ms;
+  transition-duration: var(--z-duration-base);
   transition-timing-function: cubic-bezier(.4, 0, 1, 1);
 }
 
@@ -2808,7 +2817,7 @@ button .zidi-loader i:nth-child(2) { background: currentColor; }
 
 .drawer.sheet .drawer-head .icon-button {
   border-color: transparent;
-  background: var(--z-neutral-100);
+  background: var(--z-surface-subtle);
   color: var(--z-ink);
 }
 
@@ -2881,7 +2890,7 @@ button .zidi-loader i:nth-child(2) { background: currentColor; }
     height: 4px;
     margin-top: 8px;
     border-radius: 999px;
-    background: var(--z-neutral-300);
+    background: var(--z-control-border);
   }
 
   .drawer-backdrop[data-state="enter"] .drawer.sheet,
@@ -2903,7 +2912,7 @@ button .zidi-loader i:nth-child(2) { background: currentColor; }
   width: min(480px, 100%);
   border-radius: 22px;
   transform: translateY(0) scale(1);
-  transition: transform 240ms cubic-bezier(.32, .72, 0, 1), opacity 200ms ease;
+  transition: transform var(--z-duration-base) var(--z-ease-out), opacity var(--z-duration-base) ease;
 }
 
 .modal-backdrop[data-state="enter"] .modal,
@@ -2972,7 +2981,7 @@ button .zidi-loader i:nth-child(2) { background: currentColor; }
 .flow-filter-group button {
   min-height: 34px;
   padding: 6px 14px;
-  border: 1px solid var(--z-line);
+  border: 1px solid var(--z-button-outline);
   border-radius: 999px;
   background: var(--z-surface);
   color: var(--z-muted);
@@ -2980,7 +2989,7 @@ button .zidi-loader i:nth-child(2) { background: currentColor; }
 }
 
 .flow-filter-group button:hover:not(:disabled) {
-  border-color: var(--z-neutral-300);
+  border-color: var(--z-control-border);
   background: var(--z-surface);
   color: var(--z-ink);
 }
@@ -3119,7 +3128,7 @@ button.disclosure-toggle {
   padding: 6px 10px 6px 0;
   color: var(--z-ink);
   text-decoration: underline;
-  text-decoration-color: var(--z-neutral-400);
+  text-decoration-color: var(--z-muted);
   text-underline-offset: 3px;
 }
 
@@ -3194,7 +3203,7 @@ button.disclosure-toggle[aria-expanded="true"]::after {
 }
 
 .tab-bar button.tab:hover:not(:disabled) {
-  background: var(--z-neutral-100);
+  background: var(--z-surface-subtle);
   color: var(--z-ink);
 }
 

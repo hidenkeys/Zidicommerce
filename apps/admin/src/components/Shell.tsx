@@ -1,8 +1,9 @@
+import { useTheme } from "../lib/useTheme";
 import { ZidiProvider } from './assistant/ZidiProvider';
 import { ZidiLauncher } from './assistant/ZidiLauncher';
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import { ArrowRight, PanelLeft, Search, Bell, Bot, Boxes, Building2, ClipboardCheck, CreditCard, FileClock, Home, LifeBuoy, LogOut, Menu, MessageSquareText, PackageSearch, Settings, ShieldCheck, ShoppingBag, Sparkles, Store, Users, X, type LucideIcon } from "lucide-react";
+import { Moon, Sun, ArrowRight, PanelLeft, Search, Bell, Bot, Boxes, Building2, ClipboardCheck, CreditCard, FileClock, Home, LifeBuoy, LogOut, Menu, MessageSquareText, PackageSearch, Settings, ShieldCheck, ShoppingBag, Sparkles, Store, Users, X, type LucideIcon } from "lucide-react";
 import { apiGet } from "../api/client";
 import { hasOrganization, useAuth } from "../auth";
 import { roleLabel } from "../lib/format";
@@ -124,6 +125,7 @@ function pageMeta(pathname: string) {
 
 export function Shell() {
   const { user, logout } = useAuth();
+  const { preference, theme, choose } = useTheme(user.id);
   const organizationReady = hasOrganization(user);
   const location = useLocation();
   const activePath = routeAliases[location.pathname] || location.pathname;
@@ -254,16 +256,17 @@ export function Shell() {
             </div>
           </div>
           <div className="topbar-actions">
+            <IconButton label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`} icon={theme === "dark" ? Sun : Moon} onClick={() => choose(theme === "dark" ? "light" : "dark")} />
             <IconButton label="Find a page" icon={Search} onClick={()=>{setQuery("");setPanel("find");}} />
             {hasPermission(user.role,"conversations.view") && <IconButton label="Conversation activity" icon={Bell} onClick={()=>setPanel("notifications")} />}
             <button className="account-button" onClick={()=>setPanel("account")} aria-label="Open account menu">{accountInitial}</button>
           </div>
         </header>
-        <div data-tour-region={tourSteps.find(step => !step.region && step.path === activePath)?.id}><Outlet /></div>
+        <div key={location.pathname} className="route-motion" data-tour-region={tourSteps.find(step => !step.region && step.path === activePath)?.id}><Outlet /></div>
         <Modal open={Boolean(panel)} title={panel==="find" ? "Find a page" : panel==="notifications" ? "Conversation activity" : "Your account"} onClose={()=>setPanel(undefined)}>
           {panel==="find" && <><label>Search navigation<input type="search" value={query} onChange={e=>setQuery(e.target.value)} /></label><div className="shell-results">{visibleGroups.flatMap(group=>group.items.filter(item=>!item.external && (group.label+" "+item.label).toLowerCase().includes(query.trim().toLowerCase())).map(item=><NavLink key={item.path} to={item.path} onClick={()=>setPanel(undefined)}><item.icon size={16}/>{item.label}<small>{group.label}</small></NavLink>))}{!visibleGroups.some(group=>group.items.some(item=>!item.external && (group.label+" "+item.label).toLowerCase().includes(query.trim().toLowerCase()))) && <p>No matching pages.</p>}</div></>}
           {panel==="notifications" && <><p role="status">{inboxError || (handoffs===undefined ? "Loading conversations…" : handoffs===0 ? "No conversations are waiting for your team." : handoffs+" conversations need your team.")}</p><NavLink to="/conversations" onClick={()=>setPanel(undefined)}>Open conversations</NavLink></>}
-          {panel==="account" && <><strong>{user.email}</strong><p>{roleLabel(user.role)} · {organizationName}</p><button type="button" onClick={()=>{setPanel(undefined);setTourOpen(true);}}>Take the tour</button><button onClick={logout}><LogOut size={16}/> Sign out</button></>}
+          {panel==="account" && <><strong>{user.email}</strong><p>{roleLabel(user.role)} · {organizationName}</p><fieldset className="z-theme-picker"><legend>Appearance</legend><div role="group" aria-label="Theme preference">{(["system", "light", "dark"] as const).map(value => <button key={value} type="button" aria-pressed={preference === value} onClick={() => choose(value)}>{value[0].toUpperCase() + value.slice(1)}</button>)}</div></fieldset><button type="button" onClick={()=>{setPanel(undefined);setTourOpen(true);}}>Take the tour</button><button onClick={logout}><LogOut size={16}/> Sign out</button></>}
         </Modal>
         {tourOpen && steps.length > 0 && <ProductTour key={tourKey} steps={steps} onClose={closeTour} />}
       </main>

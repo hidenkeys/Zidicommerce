@@ -10,7 +10,8 @@
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "test:staging:studio": "node tests/staging-studio.mjs",
     "test:components": "node --test tests/*.test.mjs",
-    "test:staging:navigation": "node tests/staging-navigation.mjs"
+    "test:staging:navigation": "node tests/staging-navigation.mjs",
+    "check:contrast": "node ../../scripts/check-contrast.mjs"
   },
   "dependencies": {
     "@zidicommerce/shared": "*",

@@ -2,6 +2,25 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      (() => {
+        let preference = "system";
+        try { preference = localStorage.getItem("zidi-theme:last") || "system"; } catch {}
+        const media = matchMedia("(prefers-color-scheme: dark)");
+        const dark = preference === "dark" || (preference !== "light" && media.matches);
+        const root = document.documentElement;
+        root.classList.toggle("dark", dark);
+        root.dataset.theme = dark ? "dark" : "light";
+        root.style.colorScheme = dark ? "dark" : "light";
+        root.dataset.themePreference = preference === "light" || preference === "dark" ? preference : "system";
+        media.addEventListener("change", event => {
+          if (root.dataset.themePreference !== "system") return;
+          root.classList.toggle("dark", event.matches);
+          root.dataset.theme = event.matches ? "dark" : "light";
+          root.style.colorScheme = root.dataset.theme;
+        });
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="/zidi-favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />

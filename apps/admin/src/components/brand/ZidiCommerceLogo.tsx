@@ -12,7 +12,7 @@ const descriptor = [{"x": 0, "d": "M10 1L8 3C4 0 2 3 2 7C2 11 5 13 8 10L10 12C5 
 
 export function ZidiCommerceSymbol({ className = "", tone = "dark" }: Pick<ZidiCommerceLogoProps, "className" | "tone">) {
   return <svg className={className} viewBox="0 0 64 64" role="img" aria-label="Zidi Commerce">
-    <path d={markPath} fill={tone === "light" ? "var(--z-brand)" : "var(--z-on-brand)"} />
+    <path d={markPath} fill={tone === "light" ? "var(--z-brand)" : "var(--z-logo-mark, var(--z-ink))"} />
   </svg>;
 }
 
@@ -22,9 +22,9 @@ export function ZidiCommerceLogo({ className = "", compact = false, tone = "dark
     <span aria-hidden="true" style={{ display: "flex", flex: "0 0 auto", margin: 0 }}><ZidiCommerceSymbol className="zidi-commerce-logo__symbol" tone={tone} /></span>
     <div className="zidi-commerce-logo__wordmark">
       {sidebar ? <div className="zidi-commerce-logo__sidebar-lettering" role="img" aria-label="Zidi Commerce">
-        <svg viewBox="0 0 88 38" className="zidi-commerce-logo__name" aria-hidden="true" fill={tone === "light" ? "var(--z-neutral-50)" : "var(--z-on-brand)"} fillRule="evenodd"><path d={wordPath} /></svg>
-        <svg viewBox="0 -1 81 16" className="zidi-commerce-logo__descriptor" aria-hidden="true" fill={tone === "light" ? "var(--z-neutral-50)" : "var(--z-on-brand)"} fillRule="evenodd">{descriptor.map(({ x, d }, i) => <path key={i} transform={`translate(${x} 0)`} d={d} />)}</svg>
-      </div> : <svg viewBox="0 0 100 64" className="zidi-commerce-logo__lettering" width="100" height="64" role="img" aria-label="Zidi Commerce" fill={tone === "light" ? "var(--z-neutral-50)" : "var(--z-on-brand)"} fillRule="evenodd">
+        <svg viewBox="0 0 88 38" className="zidi-commerce-logo__name" aria-hidden="true" fill={tone === "light" ? "var(--z-sidebar-strong)" : "var(--z-ink)"} fillRule="evenodd"><path d={wordPath} /></svg>
+        <svg viewBox="0 -1 81 16" className="zidi-commerce-logo__descriptor" aria-hidden="true" fill={tone === "light" ? "var(--z-sidebar-strong)" : "var(--z-ink)"} fillRule="evenodd">{descriptor.map(({ x, d }, i) => <path key={i} transform={`translate(${x} 0)`} d={d} />)}</svg>
+      </div> : <svg viewBox="0 0 100 64" className="zidi-commerce-logo__lettering" width="100" height="64" role="img" aria-label="Zidi Commerce" fill={tone === "light" ? "var(--z-sidebar-strong)" : "var(--z-ink)"} fillRule="evenodd">
         <path d={wordPath} />
         <g transform="translate(0 41) scale(1.08)">{descriptor.map(({ x, d }, i) => <path key={i} transform={`translate(${x} 0)`} d={d} />)}</g>
       </svg>}

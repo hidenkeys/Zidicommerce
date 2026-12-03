@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type FormEvent, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { useStagger, reducedMotion } from "./motion";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { AlertTriangle, ArrowUpRight, Check, ChevronDown, ChevronRight, Inbox, RotateCw, Search, X, type LucideIcon } from "lucide-react";
@@ -20,8 +21,10 @@ export function Page({
   breadcrumbs?: Array<{ label: string; to?: string }>;
   children: ReactNode;
 }) {
+  const contentRef = useRef<HTMLElement>(null);
+  useStagger(contentRef);
   return (
-    <section className="content" data-page={title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}>
+    <section ref={contentRef} className="content" data-page={title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}>
       {breadcrumbs?.length ? (
         <nav className="breadcrumbs" aria-label="Breadcrumb">
           {breadcrumbs.map((item, index) => (
@@ -125,13 +128,13 @@ export function StatusDot({ live, label }: { live: boolean; label: string }) {
   return (
     <span className={`status-dot ${live ? "live" : "offline"}`}>
       <i aria-hidden="true" />
-      {label}
+      <span key={`${live}-${label}`} className="z-status-content">{label}</span>
     </span>
   );
 }
 
 export function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "success" | "warning" | "danger" | "info" }) {
-  return <span className={`badge tone-${tone}`}>{children}</span>;
+  return <span className={`badge tone-${tone}`}><span key={`${tone}-${typeof children === "string" ? children : ""}`} className="z-status-content">{children}</span></span>;
 }
 
 export function Help({ children }: { children: ReactNode }) {
@@ -211,7 +214,7 @@ export function Tabs({ value, onChange, items, label }: { value: string; onChang
   );
 }
 
-const EXIT_MS = 240;
+const EXIT_MS = 220;
 
 /** Keeps an overlay mounted while its exit animation plays. */
 function usePresence(open: boolean) {
@@ -221,13 +224,14 @@ function usePresence(open: boolean) {
     if (open) {
       setMounted(true);
       setPhase("enter");
-      const frame = requestAnimationFrame(() => requestAnimationFrame(() => setPhase("open")));
-      return () => cancelAnimationFrame(frame);
+      let nextFrame = 0;
+      const frame = requestAnimationFrame(() => { nextFrame = requestAnimationFrame(() => setPhase("open")); });
+      return () => { cancelAnimationFrame(frame); cancelAnimationFrame(nextFrame); };
     }
     if (!mounted) return;
     setPhase("exit");
-    const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const timer = window.setTimeout(() => setMounted(false), reduce ? 0 : EXIT_MS);
+    const duration = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--z-duration-base"));
+    const timer = window.setTimeout(() => setMounted(false), reducedMotion() ? 0 : Number.isFinite(duration) ? duration : EXIT_MS);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);

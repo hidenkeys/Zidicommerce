@@ -9,7 +9,7 @@ Rules:
 - Blue `--z-focus` is the only focus and link colour. Selection uses the yellow tint `--z-selected`.
 - Form fields use `--z-control-border` (3:1 boundary). Secondary buttons use `--z-button-outline` and yellow buttons use `--z-primary-edge`, so every button edge reaches 3:1 on white and canvas. `--z-button-border` is now a decorative divider only.
 
-Ratios use WCAG sRGB relative luminance. AA normal text needs 4.5:1, large text and essential non-text boundaries need 3:1. This file is generated from the token values; regenerate it whenever they change.
+Ratios use WCAG sRGB relative luminance. AA normal text needs 4.5:1, large text and essential non-text boundaries need 3:1. Ratios below are calculated from the token values. Run `node scripts/check-contrast.mjs` (or `npm --workspace apps/admin run check:contrast`) whenever they change. The component test suite also enforces these checks.
 
 ## Semantic tokens
 
@@ -36,6 +36,7 @@ Ratios use WCAG sRGB relative luminance. AA normal text needs 4.5:1, large text 
 | `--z-primary-strong` | Dark secondary action | #17191A | #F4F6F1 | 17.64:1 | 16.99:1 |
 | `--z-on-primary-strong` | Text on dark action | #FFFFFF | #17191A | 1.00:1 | 1.05:1 |
 | `--z-focus` | Focus ring, links, data | #3059D8 | #8EA9FF | 5.92:1 | 8.16:1 |
+| `--z-link` | Link text | #3059D8 | #8EA9FF | 5.92:1 | 8.16:1 |
 | `--z-selected` | Selected surface | #FFF6D6 | #3A3115 | 1.08:1 | 1.44:1 |
 | `--z-accent-green` | Section eyebrows, assistant card | #10634C | #7FD1AE | 7.21:1 | 10.24:1 |
 | `--z-danger` | Danger text | #9D2831 | #FFB5BC | 7.55:1 | 11.08:1 |
@@ -56,15 +57,17 @@ Ratios use WCAG sRGB relative luminance. AA normal text needs 4.5:1, large text 
 
 ## Sidebar (charcoal in both themes)
 
-| Variable | Role | Value | On `--z-sidebar-bg` |
-|---|---|---|---|
-| `--z-sidebar-bg` | Panel | #17191A | 1.00:1 |
-| `--z-sidebar-card` | Raised card | #202422 | 1.12:1 |
-| `--z-sidebar-line` | Divider | #2A2E2C | 1.28:1 |
-| `--z-sidebar-track` | Progress track | #2F3431 | 1.39:1 |
-| `--z-sidebar-ink` | Navigation text | #C9CDC9 | 10.97:1 |
-| `--z-sidebar-muted` | Group labels, hints | #8E938F | 5.65:1 |
-| `--z-sidebar-strong` | Active / hover text | #FFFFFF | 17.64:1 |
+The dark sidebar uses a raised charcoal surface, distinct from the darker canvas. The active navigation pill stays sunflower yellow.
+
+| Variable | Role | Light | Dark | Light / sidebar | Dark / sidebar |
+|---|---|---|---|---|---|
+| `--z-sidebar-bg` | Panel | #17191A | #1B1E1C | 1.00:1 | 1.00:1 |
+| `--z-sidebar-card` | Raised card | #202422 | #252A27 | 1.12:1 | 1.15:1 |
+| `--z-sidebar-line` | Divider | #2A2E2C | #2A2E2C | 1.28:1 | 1.22:1 |
+| `--z-sidebar-track` | Progress track | #2F3431 | #2F3431 | 1.39:1 | 1.33:1 |
+| `--z-sidebar-ink` | Navigation text | #C9CDC9 | #C9CDC9 | 10.97:1 | 10.46:1 |
+| `--z-sidebar-muted` | Group labels, hints | #8E938F | #8E938F | 5.65:1 | 5.38:1 |
+| `--z-sidebar-strong` | Active / hover text | #FFFFFF | #FFFFFF | 17.64:1 | 16.81:1 |
 
 ## Neutral scale
 
@@ -84,33 +87,36 @@ Ratios use WCAG sRGB relative luminance. AA normal text needs 4.5:1, large text 
 
 ## Required pairing checks
 
-| Pair | Light | Dark | Use |
+These checks run in both the standalone contrast script and the Admin component suite. Values below are ratios; text minimum is 4.5:1 and essential control boundaries/focus minimum is 3:1.
+
+| Pair | Light | Dark | Minimum |
 |---|---|---|---|
-| `--z-ink` / `--z-surface` | 17.64:1 | 16.21:1 | Body text |
-| `--z-ink` / `--z-canvas` | 16.21:1 | 16.99:1 | Body text on canvas |
-| `--z-muted` / `--z-surface` | 6.42:1 | 9.26:1 | Secondary text |
-| `--z-muted` / `--z-canvas` | 5.90:1 | 9.70:1 | Secondary text on canvas |
-| `--z-on-primary` / `--z-primary` | 11.13:1 | 11.13:1 | Primary button label |
-| `--z-on-primary` / `--z-primary-hover` | 9.86:1 | 12.49:1 | Primary button hover |
-| `--z-on-brand` / `--z-brand` | 11.13:1 | 11.13:1 | Active nav pill, step markers |
-| `--z-on-primary-strong` / `--z-primary-strong` | 17.64:1 | 16.21:1 | Dark action label |
-| `--z-focus` / `--z-surface` | 5.92:1 | 7.79:1 | Links and focus ring |
-| `--z-ink` / `--z-selected` | 16.30:1 | 11.84:1 | Selected row text |
-| `--z-control-border` / `--z-surface` | 3.29:1 | 4.50:1 | Field boundary (3:1) |
-| `--z-accent-green` / `--z-surface` | 7.21:1 | 9.77:1 | Eyebrow text |
-| `--z-accent-green` / `--z-canvas` | 6.63:1 | 10.24:1 | Eyebrow text on canvas |
-| `--z-danger` / `--z-danger-bg` | 6.92:1 | 8.17:1 | Danger pill |
-| `--z-success` / `--z-success-bg` | 6.39:1 | 8.17:1 | Success pill |
-| `--z-warning` / `--z-warning-bg` | 7.15:1 | 9.45:1 | Warning pill |
-| `--z-info` / `--z-info-bg` | 5.25:1 | 7.53:1 | Info pill |
-| `--z-wa-ink` / `--z-wa-outgoing` | 14.50:1 | 9.58:1 | Outgoing message |
-| `--z-wa-ink` / `--z-wa-incoming` | 17.64:1 | 12.38:1 | Incoming message |
-| `--z-wa-on-header` / `--z-wa-header` | 7.21:1 | 11.16:1 | Preview header |
-| `--z-sidebar-ink` / `--z-sidebar-bg` | 10.97:1 | n/a | Navigation text |
-| `--z-sidebar-muted` / `--z-sidebar-bg` | 5.65:1 | n/a | Group labels |
-| `--z-sidebar-strong` / `--z-sidebar-card` | 15.71:1 | n/a | Workspace card text |
-| `--z-brand` / `--z-sidebar-bg` | 11.13:1 | n/a | Yellow on charcoal (hero eyebrow, counts) |
-| `--z-surface` / `--z-accent-green` | 7.21:1 | n/a | Assistant card text |
+| `ink / canvas` | 16.21:1 | 16.99:1 | 4.5:1 |
+| `ink / surface` | 17.64:1 | 16.21:1 | 4.5:1 |
+| `muted / surface` | 6.42:1 | 9.26:1 | 4.5:1 |
+| `muted / canvas` | 5.90:1 | 9.70:1 | 4.5:1 |
+| `on-primary / primary` | 11.13:1 | 11.13:1 | 4.5:1 |
+| `on-primary / primary-hover` | 9.86:1 | 12.49:1 | 4.5:1 |
+| `on-primary-strong / primary-strong` | 17.64:1 | 16.21:1 | 4.5:1 |
+| `focus / surface` | 5.92:1 | 7.79:1 | 3:1 |
+| `control-border / surface` | 3.29:1 | 4.50:1 | 3:1 |
+| `control-border / canvas` | 3.02:1 | 4.71:1 | 3:1 |
+| `button-outline / surface` | 3.51:1 | 3.49:1 | 3:1 |
+| `button-outline / canvas` | 3.23:1 | 3.66:1 | 3:1 |
+| `primary-edge / surface` | 3.82:1 | 11.13:1 | 3:1 |
+| `primary-edge / canvas` | 3.51:1 | 11.67:1 | 3:1 |
+| `success / success-bg` | 6.39:1 | 8.17:1 | 4.5:1 |
+| `danger / danger-bg` | 6.92:1 | 8.17:1 | 4.5:1 |
+| `warning / warning-bg` | 7.15:1 | 9.45:1 | 4.5:1 |
+| `info / info-bg` | 5.25:1 | 7.53:1 | 4.5:1 |
+| `link / surface` | 5.92:1 | 7.79:1 | 4.5:1 |
+| `ink / selected` | 16.30:1 | 11.84:1 | 4.5:1 |
+| `wa-ink / wa-outgoing` | 14.50:1 | 9.58:1 | 4.5:1 |
+| `wa-ink / wa-incoming` | 17.64:1 | 12.38:1 | 4.5:1 |
+| `wa-on-header / wa-header` | 7.21:1 | 11.16:1 | 4.5:1 |
+| `sidebar-ink / sidebar-bg` | 10.97:1 | 10.46:1 | 4.5:1 |
+| `sidebar-muted / sidebar-bg` | 5.65:1 | 5.38:1 | 4.5:1 |
+| `sidebar-strong / sidebar-card` | 15.71:1 | 14.59:1 | 4.5:1 |
 
 Status backgrounds are subtle fills, not boundaries: always pair them with their foreground colour and a text label. `--z-line` and `--z-line-soft` are deliberately below 3:1 and must not be the only boundary of an input.
 
@@ -122,3 +128,23 @@ The WhatsApp preview colours are simulation colours (yellow outgoing bubbles, a 
 - Admin component layer: `apps/admin/src/styles/zidi-brand.css`, loaded after `global.css`. `global.css` holds no hard-coded hex; its legacy aliases (`--ink`, `--line`, `--accent`, …) resolve to these tokens.
 - Auth screens: `packages/shared/src/access.css` and `apps/admin/src/components/auth-forms.css`.
 - Field portals: `apps/field/src/styles.css` (brand layer at the end of the file).
+
+## Rendering tokens
+
+| Token | Light | Dark | Purpose |
+|---|---|---|---|
+| `--z-input-bg` | #FFFFFF | #17191A | Native form surface |
+| `--z-overlay` | rgba(0,0,0,.48) | rgba(0,0,0,.68) | Modal and sheet backdrop |
+| `--z-skeleton-base` | #E4E7E1 | #2F3431 | Loading placeholder |
+| `--z-skeleton-highlight` | #F8F9F6 | #3A3F3B | Shimmer highlight |
+| `--z-chart-1` | #3059D8 | #8EA9FF | Blue data series |
+| `--z-chart-2` | #10634C | #88DAB0 | Green data series |
+| `--z-chart-3` | #6B4E00 | #FFD970 | Amber data series |
+
+`--z-shadow-card`, `--z-shadow-pop`, `--z-shadow-hover`, and `--z-shadow-inset` provide theme-specific elevation and control depth. Shadows supplement control borders; they never replace the required contrast boundary.
+
+## Theme preference and motion
+
+Admin offers System, Light and Dark in the account menu, plus a keyboard-accessible top-bar toggle. Preferences are stored per user as `zidi-theme:<user id>`; `zidi-theme:last` provides the pre-paint preference. System follows the operating system live. The HTML `dark` class, `data-theme`, and `color-scheme` always agree. Storage failures fall back to System.
+
+Motion uses `--z-duration-instant` (80ms), `--z-duration-fast` (150ms), `--z-duration-base` (220ms), and `--z-duration-slow` (320ms). Easing tokens are `--z-ease-out`, `--z-ease-in-out`, and the sparingly used `--z-ease-spring`. Data transitions use opacity and transform; reduced motion disables entrance motion, stagger, and count-up. Theme colours transition only during an explicit theme change.

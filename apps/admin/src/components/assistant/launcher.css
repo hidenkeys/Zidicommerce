@@ -1,22 +1,24 @@
 /* Keep the assistant below navigation overlays, dialogs and notifications. */
 .zidi-launcher { position: relative; z-index: 35; }
 .main-panel { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
-.zidi-orb { position: fixed; right: calc(24px + env(safe-area-inset-right, 0px)); bottom: calc(24px + env(safe-area-inset-bottom, 0px)); width: 56px; height: 56px; min-height: 0; padding: 0; border: 1px solid var(--z-primary-edge); border-radius: 50%; color: var(--z-on-brand); background: var(--z-brand); box-shadow: var(--z-shadow-pop); display: grid; place-items: center; isolation: isolate; animation: zidi-breathe 4s ease-in-out infinite; transition: transform 180ms, box-shadow 180ms; }
-.zidi-orb::before { content: ''; position: absolute; inset: -4px; z-index: -1; border-radius: inherit; background: conic-gradient(from 0deg, transparent 40%, var(--z-brand), var(--z-surface), transparent 90%); opacity: .35; animation: zidi-ring 12s linear infinite; }
+.zidi-orb { position: fixed; right: calc(24px + env(safe-area-inset-right, 0px)); bottom: calc(24px + env(safe-area-inset-bottom, 0px)); width: 56px; height: 56px; min-height: 0; padding: 0; border: 1px solid var(--z-primary-edge); border-radius: 50%; color: var(--z-on-brand); background: var(--z-brand); box-shadow: var(--z-shadow-pop); display: grid; place-items: center; isolation: isolate; animation: zidi-breathe calc(var(--z-duration-slow) * 12.5) var(--z-ease-in-out) infinite; transition: transform var(--z-duration-fast), box-shadow var(--z-duration-fast); }
+.zidi-orb::before { content: ''; position: absolute; inset: -4px; z-index: -1; border-radius: inherit; background: conic-gradient(from 0deg, transparent 40%, var(--z-brand), var(--z-surface), transparent 90%); opacity: .35; animation: zidi-ring calc(var(--z-duration-slow) * 37.5) linear infinite; }
 .zidi-orb::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--z-brand); z-index: -1; }
 .zidi-orb:hover, .zidi-orb:focus-visible { animation: none; transform: translateY(-3px); }
 .zidi-orb:hover::before, .zidi-orb:focus-visible::before { opacity: .85; }
 .zidi-orb:focus-visible { outline: 3px solid var(--z-focus); outline-offset: 6px; }
-.zidi-orb.is-thinking::before { opacity: .9; animation-duration: 1.1s; }
+.zidi-orb.is-thinking::before { opacity: .9; animation-duration: calc(var(--z-duration-base) * 5); }
+/* The mark always sits on yellow: keep it charcoal in both themes. */
+.zidi-orb-mark, .zidi-panel-mark { --z-logo-mark: var(--z-on-brand); }
 .zidi-orb-mark { width: 36px; height: 36px; display: block; }
 .zidi-orb-mark svg { width: 100%; height: 100%; }
-.zidi-unread { position: absolute; right: 0; top: 0; width: 12px; height: 12px; border: 2px solid var(--z-surface); background: var(--z-info); border-radius: 50%; animation: zidi-dot 220ms cubic-bezier(.2,.8,.2,1); }
+.zidi-unread { position: absolute; right: 0; top: 0; width: 12px; height: 12px; border: 2px solid var(--z-surface); background: var(--z-info); border-radius: 50%; animation: zidi-dot var(--z-duration-base) var(--z-ease-out); }
 .zidi-greeting { position: fixed; right: calc(24px + env(safe-area-inset-right, 0px)); bottom: calc(94px + env(safe-area-inset-bottom, 0px)); width: min(310px, calc(100vw - 32px)); display: flex; gap: 8px; padding: 16px; background: var(--z-surface); border: 1px solid var(--z-line); border-radius: var(--z-radius-panel); box-shadow: var(--z-shadow-pop); color: var(--z-ink); }
 .zidi-greeting p { margin: 0; font-size: 14px; line-height: 1.6; }
 .zidi-greeting .icon-button { flex-shrink: 0; width: 28px; min-height: 28px; }
-.zidi-floating-panel { position: fixed; right: calc(24px + env(safe-area-inset-right, 0px)); bottom: calc(94px + env(safe-area-inset-bottom, 0px)); width: 420px; max-width: calc(100vw - 32px); height: min(680px, calc(100dvh - 120px)); display: flex; flex-direction: column; border: 1px solid var(--z-line); border-radius: var(--z-radius-panel); box-shadow: var(--z-shadow-pop); background: var(--z-surface); color: var(--z-ink); transform-origin: bottom right; transition: transform 220ms cubic-bezier(.2,.8,.2,1), opacity 220ms cubic-bezier(.2,.8,.2,1), border-radius 220ms, visibility 220ms; }
-.zidi-floating-panel[data-state='open'] { transform: scale(1); opacity: 1; visibility: visible; animation: zidi-open 220ms cubic-bezier(.2,.8,.2,1); }
-.zidi-floating-panel[data-state='closed'] { transform: scale(.15); opacity: 0; border-radius: 50%; visibility: hidden; pointer-events: none; }
+.zidi-floating-panel { position: fixed; right: calc(24px + env(safe-area-inset-right, 0px)); bottom: calc(94px + env(safe-area-inset-bottom, 0px)); width: 420px; max-width: calc(100vw - 32px); height: min(680px, calc(100dvh - 120px)); display: flex; flex-direction: column; border: 1px solid var(--z-line); border-radius: var(--z-radius-panel); box-shadow: var(--z-shadow-pop); background: var(--z-surface); color: var(--z-ink); transform-origin: bottom right; transition: transform var(--z-duration-base) var(--z-ease-out), opacity var(--z-duration-base) var(--z-ease-out), visibility var(--z-duration-base); }
+.zidi-floating-panel[data-state='open'] { transform: scale(1); opacity: 1; visibility: visible; animation: zidi-open var(--z-duration-base) var(--z-ease-out); }
+.zidi-floating-panel[data-state='closed'] { transform: scale(.15); opacity: 0; visibility: hidden; pointer-events: none; }
 /* Reset the shared drawer header (sticky, negative margins) inside the floating panel. */
 .zidi-floating-panel .zidi-panel-header.drawer-head { position: static; top: auto; margin: 0; display: flex; flex-shrink: 0; align-items: center; gap: 6px; padding: 14px 12px; border-bottom: 1px solid var(--z-line); border-radius: var(--z-radius-panel) var(--z-radius-panel) 0 0; background: var(--z-surface); }
 .zidi-panel-heading { flex: 1; min-width: 0; }
@@ -33,7 +35,7 @@
 .zidi-panel-body .zidi-composer textarea { min-height: 48px; max-height: 100px; }
 .zidi-panel-body .zidi-readonly { margin: 0; padding: 8px 10px; }
 .zidi-panel-body .zidi-composer .help-text { font-size: 11px; }
-.zidi-panel-scrim { position: fixed; inset: 0; border: 0; border-radius: 0; background: color-mix(in srgb, var(--z-on-brand) 40%, transparent); }
+.zidi-panel-scrim { position: fixed; inset: 0; border: 0; border-radius: 0; background: var(--z-overlay); }
 .zidi-message-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .zidi-message-actions a { display: inline-flex; padding: 6px 10px; border: 1px solid var(--z-button-outline); border-radius: var(--z-radius-control); color: var(--z-focus); font-size: 12px; text-decoration: none; }
 .zidi-markdown { white-space: normal; }
@@ -44,7 +46,7 @@
 @keyframes zidi-breathe { 0%,100% { transform: scale(1); box-shadow: var(--z-shadow-pop); } 50% { transform: scale(1.025); box-shadow: 0 0 18px color-mix(in srgb, var(--z-brand) 24%, transparent); } }
 @keyframes zidi-ring { to { transform: rotate(360deg); } }
 @keyframes zidi-dot { from { transform: scale(0); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-@keyframes zidi-open { from { transform: scale(.15); opacity: 0; border-radius: 50%; } to { transform: scale(1); opacity: 1; border-radius: var(--z-radius-panel); } }
+@keyframes zidi-open { from { transform: scale(.15); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (max-width: 600px) {
   .zidi-orb { width: 52px; height: 52px; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
   .zidi-greeting { right: 16px; }

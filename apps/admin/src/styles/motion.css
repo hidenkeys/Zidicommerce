@@ -1,0 +1,29 @@
+/* Movement uses opacity and transforms so data never changes layout while animating. */
+.route-motion { animation: z-route-in var(--z-duration-base) var(--z-ease-out) both; }
+@keyframes z-route-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.z-stagger-item { animation: z-item-in var(--z-duration-base) var(--z-ease-out) both; animation-delay: var(--z-stagger-delay, 0ms); }
+@keyframes z-item-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.metric-card, .panel, .attention-links > li, tr:has(a) { transition: transform var(--z-duration-fast) var(--z-ease-out), box-shadow var(--z-duration-fast) var(--z-ease-out); }
+@media (hover: hover) { .metric-card[href]:hover, .panel:has(> a):hover, .attention-links > li:hover, tr:has(a):hover { transform: translateY(-2px); box-shadow: var(--z-shadow-hover); } }
+button, .button { transition: transform var(--z-duration-instant) var(--z-ease-out), background-color var(--z-duration-fast) var(--z-ease-out), border-color var(--z-duration-fast) var(--z-ease-out); }
+button:active:not(:disabled), .button:active { transform: scale(.98); }
+.flash { animation: z-item-in var(--z-duration-base) var(--z-ease-out); }
+.badge, .status-dot { transition: color var(--z-duration-fast), background-color var(--z-duration-fast); }
+.z-count-up { display: inline-grid; font-variant-numeric: tabular-nums; }
+.z-count-up > span { grid-area: 1 / 1; }
+.z-count-up__measure { visibility: hidden; }
+.skeleton-row { position: relative; overflow: hidden; background: var(--z-skeleton-base); animation: none; }
+.skeleton-row::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--z-skeleton-highlight), transparent); transform: translateX(-100%); animation: z-skeleton-shimmer calc(var(--z-duration-slow) * 4) var(--z-ease-in-out) infinite; }
+@keyframes z-skeleton-shimmer { to { transform: translateX(100%); } }
+.drawer-backdrop, .modal-backdrop { transition: opacity var(--z-duration-base) var(--z-ease-out); }
+.drawer.sheet, .drawer-backdrop[data-state="exit"] .drawer.sheet { transition: transform var(--z-duration-base) var(--z-ease-out); }
+.modal { transition: transform var(--z-duration-base) var(--z-ease-out), opacity var(--z-duration-base) var(--z-ease-out); }
+.modal-backdrop[data-state="enter"] .modal, .modal-backdrop[data-state="exit"] .modal { transform: translateY(8px); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition-duration: 0ms !important; animation-delay: 0ms !important; scroll-behavior: auto !important; }
+  .route-motion, .z-stagger-item { opacity: 1; transform: none; }
+  .skeleton-row::after { display: none; }
+  button:active:not(:disabled), .button:active, .metric-card[href]:hover, .panel:has(> a):hover, .attention-links > li:hover, tr:has(a):hover { transform: none; }
+}
+.z-status-content { animation: z-status-fade var(--z-duration-fast) var(--z-ease-out); }
+@keyframes z-status-fade { from { opacity: .3; } to { opacity: 1; } }
