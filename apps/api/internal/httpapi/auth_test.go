@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"net/http/httptest"
 	"testing"
 
@@ -86,4 +87,32 @@ func TestProtectedRouteRevokesStaleStaffTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(viewerToken, 401)
+}
+
+func TestGoogleProviders(t *testing.T) {
+	for _, raw := range []string{"", " , ", " first-client ,second-client"} {
+		app := fiber.New()
+		registerGoogle(app.Group("/v1"), nil, raw)
+		resp, err := app.Test(httptest.NewRequest("GET", "/v1/auth/providers", nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body struct {
+			Data struct {
+				Google struct {
+					Enabled  bool   `json:"enabled"`
+					ClientID string `json:"client_id"`
+				} `json:"google"`
+			} `json:"data"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&body)
+		resp.Body.Close()
+		if err != nil || resp.StatusCode != 200 {
+			t.Fatalf("status=%d err=%v", resp.StatusCode, err)
+		}
+		expected := raw == " first-client ,second-client"
+		if body.Data.Google.Enabled != expected || (expected && body.Data.Google.ClientID != "first-client") || (!expected && body.Data.Google.ClientID != "") {
+			t.Fatalf("unexpected provider %+v", body)
+		}
+	}
 }

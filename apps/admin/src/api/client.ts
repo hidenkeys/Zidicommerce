@@ -8,7 +8,7 @@ type JsonBody = Record<string, unknown> | Array<unknown>;
 
 const TOKEN_KEY = "zidicommerce_token";
 function isPublicPath(path: string) {
-  return path === "/auth/login" || path === "/auth/register" || path === "/auth/forgot-password" || path === "/auth/reset-password" || path.startsWith("/invitations/");
+  return path === "/auth/google" || path === "/auth/providers" || path === "/auth/login" || path === "/auth/register" || path === "/auth/forgot-password" || path === "/auth/reset-password" || path.startsWith("/invitations/");
 }
 
 export const UNAUTHORIZED_EVENT = "zidicommerce:unauthorized";

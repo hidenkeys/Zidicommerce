@@ -12,6 +12,7 @@ import (
 )
 
 type Config struct {
+	GoogleOAuthClientID           string
 	OrganizationHardDeleteEnabled bool
 	ControlledBeta                bool
 	AppName                       string
@@ -138,6 +139,7 @@ type EmailConfig struct {
 
 func Load() (Config, error) {
 	cfg := Config{
+		GoogleOAuthClientID:           strings.TrimSpace(os.Getenv("GOOGLE_OAUTH_CLIENT_ID")),
 		OrganizationHardDeleteEnabled: strings.EqualFold(strings.TrimSpace(os.Getenv("ORGANIZATION_HARD_DELETE_ENABLED")), "true"),
 		ControlledBeta:                boolEnv("CONTROLLED_BETA", false),
 		AppName:                       getenv("APP_NAME", "zidicommerce"),

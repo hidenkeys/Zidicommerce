@@ -1,7 +1,10 @@
 package httpapi
 
 import (
+	"time"
+
 	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v2/middleware/limiter"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/auth"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/httperror"
 )
@@ -76,4 +79,32 @@ func meHandler(c *fiber.Ctx) error {
 			"role":            user.Role,
 		},
 	})
+}
+
+func registerGoogle(router fiber.Router, service *auth.Service, clientIDs string) {
+	router.Get("/auth/providers", googleProvidersHandler(clientIDs))
+	router.Post("/auth/google", limiter.New(limiter.Config{Max: 12, Expiration: time.Minute}), func(c *fiber.Ctx) error {
+		var req struct {
+			Credential string `json:"credential"`
+		}
+		if c.BodyParser(&req) != nil {
+			return httperror.BadRequest("Invalid Google sign-in payload")
+		}
+		token, user, created, err := service.LoginWithGoogle(c.UserContext(), req.Credential)
+		if err != nil {
+			return err
+		}
+		return c.JSON(fiber.Map{"data": fiber.Map{"access_token": token, "created": created, "user": fiber.Map{"id": user.ID, "organization_id": user.OrganizationID, "email": user.Email, "role": user.Role}}})
+	})
+}
+
+func googleProvidersHandler(clientIDs string) fiber.Handler {
+	ids := auth.GoogleClientIDs(clientIDs)
+	clientID := ""
+	if len(ids) > 0 {
+		clientID = ids[0]
+	}
+	return func(c *fiber.Ctx) error {
+		return c.JSON(fiber.Map{"data": fiber.Map{"google": fiber.Map{"enabled": len(ids) > 0, "client_id": clientID}}})
+	}
 }

@@ -284,7 +284,7 @@ func main() {
 		DB:           sqlDB,
 		TokenManager: tokenManager,
 		Mailer:       mailer,
-		AuthService:  auth.NewService(userRepo, tokenManager),
+		AuthService:  googleAuthService(userRepo, tokenManager, cfg.GoogleOAuthClientID),
 		SessionRoles: userRepo,
 		OrgHandler:   organization.NewHandler(orgRepo),
 		Commerce:     core.NewHandler(commerceService, tokenManager),
@@ -327,4 +327,12 @@ func passwordSource(configured string) string {
 		return "FIELD_SERVICE_DEMO_PASSWORD"
 	}
 	return "built-in development default"
+}
+
+func googleAuthService(users auth.UserReader, tokens *auth.TokenManager, clientIDs string) *auth.Service {
+	service := auth.NewService(users, tokens)
+	if len(auth.GoogleClientIDs(clientIDs)) > 0 {
+		service.WithGoogleVerifier(auth.NewGoogleVerifier(clientIDs))
+	}
+	return service
 }

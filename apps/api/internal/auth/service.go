@@ -2,12 +2,16 @@ package auth
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"errors"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/authz"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/httperror"
 	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
 )
 
 type UserIdentity struct {
@@ -36,6 +40,7 @@ type RegisterInput struct {
 }
 
 type Service struct {
+	google GoogleTokenVerifier
 	users  UserReader
 	tokens *TokenManager
 }
@@ -95,4 +100,58 @@ func (s *Service) Register(ctx context.Context, input RegisterInput) (string, Us
 		return "", UserIdentity{}, err
 	}
 	return token, user, nil
+}
+
+// WithGoogleVerifier injects verification; nil leaves Google sign-in disabled.
+func (s *Service) WithGoogleVerifier(verifier GoogleTokenVerifier) *Service {
+	s.google = verifier
+	return s
+}
+
+func (s *Service) LoginWithGoogle(ctx context.Context, credential string) (string, UserIdentity, bool, error) {
+	if s.google == nil {
+		return "", UserIdentity{}, false, httperror.BadRequest("Google sign-in is not configured")
+	}
+	claims, err := s.google.Verify(ctx, credential)
+	if err != nil {
+		return "", UserIdentity{}, false, httperror.Unauthorized("Google sign-in could not be verified")
+	}
+	user, err := s.users.FindByEmail(ctx, claims.Email)
+	var apiErr httperror.APIError
+	if errors.As(err, &apiErr) {
+		return "", UserIdentity{}, false, err
+	}
+	created := false
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		writer, ok := s.users.(UserWriter)
+		if !ok {
+			return "", UserIdentity{}, false, httperror.Internal("Registration is not configured")
+		}
+		secret := make([]byte, 32)
+		if _, err = rand.Read(secret); err != nil {
+			return "", UserIdentity{}, false, err
+		}
+		hash, hashErr := bcrypt.GenerateFromPassword([]byte(base64.RawURLEncoding.EncodeToString(secret)), bcrypt.DefaultCost)
+		if hashErr != nil {
+			return "", UserIdentity{}, false, hashErr
+		}
+		first, last := claims.GivenName, claims.FamilyName
+		names := strings.Fields(claims.Name)
+		if first == "" && len(names) > 0 {
+			first = names[0]
+		}
+		if last == "" && len(names) > 1 {
+			last = strings.Join(names[1:], " ")
+		}
+		user, err = writer.CreateUser(ctx, RegisterInput{Email: claims.Email, FirstName: first, LastName: last}, string(hash))
+		created = err == nil
+	}
+	if err != nil {
+		return "", UserIdentity{}, false, err
+	}
+	if user.Status != "active" {
+		return "", UserIdentity{}, false, httperror.Forbidden("User account is not active")
+	}
+	token, err := s.tokens.Issue(user.ID, user.OrganizationID, user.Role)
+	return token, user, created, err
 }

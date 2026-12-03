@@ -1,3 +1,4 @@
+import { GoogleSignIn } from "./GoogleSignIn";
 import { PasswordField } from "./PasswordField";
 import { FormEvent, useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
@@ -165,6 +166,7 @@ export function LoginPage({ mode = "login" }: { mode?: "login" | "register" }) {
               ? "Create account"
               : "Sign in"}
         </button>
+        <GoogleSignIn mode={mode} nextPath={nextPath} />
         <p className="z-access__note">
           {isRegister ? (
             <>
