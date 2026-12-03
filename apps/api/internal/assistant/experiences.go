@@ -278,8 +278,21 @@ func (s *Service) prepareExperience(ctx context.Context, a auth.CurrentUser, ses
 		ConnectionID *uuid.UUID `json:"connection_id"`
 		TemplateID   string     `json:"template_id"`
 	}
-	if decodeArgs(args, &in) != nil || strings.TrimSpace(in.Name) == "" || strings.TrimSpace(in.Description) == "" {
-		return nil, "", httperror.BadRequest("Name and description are required")
+	if decodeArgs(args, &in) != nil {
+		return nil, "", httperror.BadRequest("Invalid experience request")
+	}
+	// Models sometimes omit one of these; derive it rather than failing.
+	if strings.TrimSpace(in.Description) == "" {
+		in.Description = strings.TrimSpace(in.Purpose)
+	}
+	if strings.TrimSpace(in.Name) == "" {
+		in.Name = experienceNameFrom(in.Description)
+	}
+	if strings.TrimSpace(in.Purpose) == "" {
+		in.Purpose = truncateText(strings.TrimSpace(in.Description), 200)
+	}
+	if strings.TrimSpace(in.Name) == "" || strings.TrimSpace(in.Description) == "" {
+		return nil, "", httperror.BadRequest("Describe what the experience should do")
 	}
 	if in.EntryKeyword != "" && !experienceKeyword.MatchString(in.EntryKeyword) {
 		return nil, "", httperror.BadRequest("Entry keyword must match [a-z0-9_]{2,30}")
@@ -573,4 +586,17 @@ func truncateText(text string, n int) string {
 		return text
 	}
 	return text[:n]
+}
+
+// experienceNameFrom builds a short title from the description's first words.
+func experienceNameFrom(description string) string {
+	words := strings.Fields(description)
+	if len(words) > 6 {
+		words = words[:6]
+	}
+	name := strings.Trim(strings.Join(words, " "), " .,;:!?\"'")
+	if name == "" {
+		return ""
+	}
+	return truncateText(strings.ToUpper(name[:1])+name[1:], 80)
 }

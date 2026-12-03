@@ -368,3 +368,12 @@ func TestExperienceConnectionDraftOnlyAndFlowCompiler(t *testing.T) {
 		t.Fatal("compiler warnings missing")
 	}
 }
+
+func TestExperienceNameFrom(t *testing.T) {
+	if got := experienceNameFrom(`when someone sends "cake", ask what size of cake they want`); got != `When someone sends "cake", ask what` {
+		t.Fatalf("got %q", got)
+	}
+	if experienceNameFrom("  ") != "" {
+		t.Fatal("blank description should give blank name")
+	}
+}
