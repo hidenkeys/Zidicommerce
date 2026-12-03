@@ -160,7 +160,7 @@ func (s *Service) reserve(ctx context.Context, a auth.CurrentUser, feature, mode
 }
 func (s *Service) complete(ctx context.Context, a auth.CurrentUser, feature string, p provider.ChatProvider, req provider.ChatRequest) (provider.ChatResponse, error) {
 	model := s.options.Model
-	if feature == "catalogue_import" {
+	if feature == "catalogue_import" || feature == "experience_generation" {
 		model = s.options.ImportModel
 	}
 	u, err := s.reserve(ctx, a, feature, model)
@@ -355,6 +355,9 @@ func (s *Service) Chat(ctx context.Context, a auth.CurrentUser, id uuid.UUID, in
 	if len(input.Page) > 200 {
 		return Turn{}, httperror.BadRequest("Page exceeds 200 bytes")
 	}
+	if input.Page == "" {
+		input.Page = session.Page
+	}
 	parts, metadata, refs, err := ValidateUploads(input.Attachments)
 	if err != nil {
 		return Turn{}, err
@@ -372,10 +375,25 @@ func (s *Service) Chat(ctx context.Context, a auth.CurrentUser, id uuid.UUID, in
 	answer := ""
 	actions := []Action{}
 	refusalAnswer, refusalActions := refusal(input.Text)
+	if (session.Surface == "flow_studio" || strings.HasPrefix(input.Page, "/journeys")) && refusalAnswer == "" {
+		lower := strings.ToLower(input.Text)
+		for _, verb := range []string{"publish", "activate", "bind", "upload", "channel default"} {
+			if strings.Contains(lower, verb) {
+				refusalAnswer, refusalActions = refusal(input.Text + " journey")
+				break
+			}
+		}
+	}
+	if refusalAnswer != "" && strings.HasPrefix(input.Page, "/journeys/") && allowedExperienceHref(input.Page) {
+		refusalActions = []Action{{Label: "Open in Flow Studio", Href: input.Page}}
+	}
 	draft := wantsImport(input)
 	operational := false
 	for _, phrase := range []string{"set stock", "restock", "rename", "opening hours", "store hours", "change hours", "update hours", "change price", "update price", "change product", "update product", "adjust stock", "update inventory"} {
 		operational = operational || strings.Contains(strings.ToLower(input.Text), phrase)
+	}
+	if session.Surface == "flow_studio" || strings.Contains(strings.ToLower(input.Text), "experience") || strings.Contains(strings.ToLower(input.Text), "journey") || strings.Contains(strings.ToLower(input.Text), "flow") {
+		draft = false
 	}
 	if operational && len(input.Attachments) == 0 {
 		draft = false
@@ -387,6 +405,10 @@ func (s *Service) Chat(ctx context.Context, a auth.CurrentUser, id uuid.UUID, in
 		draft = false
 	} else if s.options.Mock {
 		name, args := mockRoute(input.Text)
+		if strings.HasPrefix(input.Page, "/journeys/") && allowedExperienceHref(input.Page) && (strings.Contains(strings.ToLower(input.Text), "change") || strings.Contains(strings.ToLower(input.Text), "edit") || strings.Contains(strings.ToLower(input.Text), "rename")) {
+			name = "draft_experience_edit"
+			args = map[string]any{"journey_id": strings.TrimPrefix(input.Page, "/journeys/"), "instruction": input.Text}
+		}
 		lower := strings.ToLower(input.Text)
 		if draft && (len(input.Attachments) > 0 || ((strings.Contains(lower, "import") || strings.Contains(lower, "paste")) && name != "help_answer")) {
 			name = ""
@@ -426,7 +448,11 @@ func (s *Service) Chat(ctx context.Context, a auth.CurrentUser, id uuid.UUID, in
 		for _, t := range Capabilities(a.Role) {
 			tools = append(tools, provider.Tool{Type: "function", Function: provider.ToolFunction{Name: t.Name, Description: t.Description, Parameters: t.Parameters}})
 		}
-		messages := append([]provider.Message{{Role: "system", Content: s.systemPrompt(ctx, a, input.Page)}}, history...)
+		prompt := s.systemPrompt(ctx, a, input.Page)
+		if session.Surface == "flow_studio" {
+			prompt += flowStudioPrompt(input.Page)
+		}
+		messages := append([]provider.Message{{Role: "system", Content: prompt}}, history...)
 		for round := 0; round < 4; round++ {
 			response, e := s.complete(ctx, a, "chat", s.chat, provider.ChatRequest{Messages: messages, Tools: tools, MaxTokens: 2000})
 			if e != nil {

@@ -208,7 +208,7 @@ func TestRoleRegistryAndDraftValidation(t *testing.T) {
 	if len(Capabilities(authz.SupportAgent)) != 4 {
 		t.Fatal("support received unauthorized tools")
 	}
-	if len(Capabilities(authz.StoreManager)) != 11 {
+	if len(Capabilities(authz.StoreManager)) != 13 {
 		t.Fatal("manager capabilities")
 	}
 	d := MockDraft("NGN")
@@ -412,7 +412,7 @@ func TestLiveToolOrchestrationAndExtraction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if turn.Messages[1].Content != "No stores yet." || len(f.requests) != 2 || len(f.requests[0].Tools) != 11 {
+	if turn.Messages[1].Content != "No stores yet." || len(f.requests) != 2 || len(f.requests[0].Tools) != 15 {
 		t.Fatal("tool loop did not run")
 	}
 	last := f.requests[1].Messages[len(f.requests[1].Messages)-1]
@@ -647,5 +647,31 @@ func TestEnsureCategoriesAddsMissing(t *testing.T) {
 	d.EnsureCategories()
 	if len(d.Categories) != 3 || d.Categories[1].Name != "Main dishes" || d.Products[1].CategoryKey != "other" {
 		t.Fatalf("unexpected categories %+v", d.Categories)
+	}
+}
+
+func TestRefusalOnlyForRequests(t *testing.T) {
+	for text, refused := range map[string]bool{
+		"Refund order ZC-1234":                                            true,
+		"Please publish this experience":                                  true,
+		"Can you activate it on my WhatsApp number?":                      true,
+		"Change Ada's role to store manager":                              true,
+		"Draft a new experience for Flow Studio.\nMode: guided_questions": false,
+		"When a customer wants to cancel, hand them to staff":             false,
+		"How do I publish an experience?":                                 false,
+		"Add Jollof Rice for 3500":                                        false,
+	} {
+		msg, _ := refusal(text)
+		if (msg != "") != refused {
+			t.Fatalf("refusal(%q) = %q, want refused=%v", text, msg, refused)
+		}
+	}
+}
+
+func TestRefusalKeepsMenuUploads(t *testing.T) {
+	for text, refused := range map[string]bool{"upload it": true, "change channel default": true, "upload my menu": false, "Upload my menu photo please": false} {
+		if msg, _ := refusal(text); (msg != "") != refused {
+			t.Fatalf("refusal(%q) refused=%v", text, msg != "")
+		}
 	}
 }

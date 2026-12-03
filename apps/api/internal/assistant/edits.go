@@ -19,6 +19,9 @@ func mergeEdits(kind string, original, edited json.RawMessage) (json.RawMessage,
 		dec.DisallowUnknownFields()
 		return dec.Decode(v)
 	}
+	if kind == "experience_draft" || kind == "experience_edit" {
+		return mergeExperienceEdits(kind, original, edited)
+	}
 	switch kind {
 	case "inventory_adjust":
 		var base, next StockDraft

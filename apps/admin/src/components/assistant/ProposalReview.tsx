@@ -3,8 +3,10 @@ import { Badge, Button, ErrorState, Field, Input, Modal, Select, Textarea } from
 import { CatalogueDraftReview } from './CatalogueDraftReview';
 import { assistantApi, type Proposal, type ProposalPayload, type InventoryAdjustProposal, type ProductUpdateProposal, type StoreHoursProposal } from './api';
 import './proposal-review.css';
+import { ExperienceDraftReview, ExperienceEditReview } from './ExperienceReview';
+import type { ExperienceStep } from './api';
 
-type ReviewProps<T extends Proposal = Proposal> = { proposal: T; canWrite?: boolean; canApply?: boolean; onApplied?: (result: Record<string, unknown>) => void };
+type ReviewProps<T extends Proposal = Proposal> = { proposal: T; canWrite?: boolean; canApply?: boolean; onApplied?: (result: Record<string, unknown>) => void; onRefine?: (prompt?: string) => void; beforeSteps?: ExperienceStep[] };
 function useReview<T extends Proposal>({ proposal, canWrite = true, canApply = true, onApplied }: ReviewProps<T>) {
   const [current, setCurrent] = useState<Proposal>(proposal);
   const [confirm, setConfirm] = useState(false);
@@ -77,6 +79,8 @@ export function StoreHoursReview(props: ReviewProps<StoreHoursProposal>) {
 export function ProposalReview(props: ReviewProps) {
   const { proposal } = props;
   switch (proposal.kind) {
+    case 'experience_draft': return <ExperienceDraftReview {...props} proposal={proposal} />;
+    case 'experience_edit': return <ExperienceEditReview {...props} proposal={proposal} />;
     case 'catalogue_import': return <CatalogueDraftReview {...props} proposal={proposal} />;
     case 'inventory_adjust': return <InventoryAdjustReview {...props} proposal={proposal} />;
     case 'product_update': return <ProductUpdateReview {...props} proposal={proposal} />;

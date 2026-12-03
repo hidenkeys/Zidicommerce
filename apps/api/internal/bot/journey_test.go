@@ -174,3 +174,21 @@ func TestJourneySafetyValidation(t *testing.T) {
 		t.Fatal("markup accepted")
 	}
 }
+
+func TestJourneyRejectsUnknownStepType(t *testing.T) {
+	d, _ := JourneyTemplate("custom")
+	d.Steps[0].Kind = "invented_action"
+	result := ValidateJourney(d)
+	if result.Valid {
+		t.Fatal("unknown step kind must not pass the server validator")
+	}
+	found := false
+	for _, issue := range result.Issues {
+		if issue.Path == "steps.welcome" && issue.Message == "Unknown step type" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing typed validator error: %+v", result.Issues)
+	}
+}

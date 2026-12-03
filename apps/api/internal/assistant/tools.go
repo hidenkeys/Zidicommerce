@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -37,6 +38,10 @@ func hoursSchema() map[string]any {
 }
 func toolRegistry() []Tool {
 	return []Tool{
+		{"draft_experience", "Prepare a reviewable Flow Studio experience; never publish or bind.", authz.PermissionBotManage, "write", "medium", schema(map[string]any{"mode": enumeration("automated_commerce", "guided_questions", "whatsapp_flow", "ai"), "name": str(120), "purpose": str(1000), "description": str(6000), "entry_keyword": map[string]any{"type": "string", "pattern": "^[a-z0-9_]{2,30}$", "maxLength": 30}, "connection_id": str(36), "template_id": str(100)}, "mode", "name", "purpose", "description")},
+		{"draft_experience_edit", "Prepare edits to an existing draft journey.", authz.PermissionBotManage, "write", "medium", schema(map[string]any{"journey_id": str(36), "instruction": str(6000)}, "journey_id", "instruction")},
+		{"list_experiences", "Read journeys, modes, status and active routes.", authz.PermissionBotView, "read", "low", schema(map[string]any{})},
+		{"list_journey_templates", "Read available Flow Studio templates.", authz.PermissionBotView, "read", "low", schema(map[string]any{})},
 		{"draft_catalogue_import", "Prepare a catalogue import for explicit review.", authz.PermissionCatalogueManage, "write", "low", schema(map[string]any{})},
 		{"list_catalogue", "Read catalogue names, variants and prices.", authz.PermissionCatalogueView, "read", "low", schema(map[string]any{})},
 		{"list_stores", "Read accessible stores.", authz.PermissionStoresView, "read", "low", schema(map[string]any{})},
@@ -108,6 +113,12 @@ func validateValue(v any, rule map[string]any) error {
 			}
 			if n, ok := rule["maxLength"].(int); ok && len(x) > n {
 				return invalid()
+			}
+			if pattern, ok := rule["pattern"].(string); ok {
+				matched, err := regexp.MatchString(pattern, x)
+				if err != nil || !matched {
+					return invalid()
+				}
 			}
 			if choices, ok := rule["enum"].([]string); ok {
 				found := false
@@ -204,6 +215,9 @@ func (s *Service) runRead(ctx context.Context, a auth.CurrentUser, name string, 
 	}
 	if t.Mode != "read" {
 		return nil, httperror.BadRequest("Expected a read tool")
+	}
+	if name == "list_experiences" || name == "list_journey_templates" {
+		return s.readExperiences(ctx, a, name)
 	}
 	if name == "list_stores" || name == "list_catalogue" {
 		return s.readTool(ctx, a, name)
@@ -408,14 +422,27 @@ func validateActions(actions []Action) error {
 		return httperror.BadRequest("Too many actions")
 	}
 	for _, a := range actions {
-		if !allowedHrefs[a.Href] || strings.TrimSpace(a.Label) == "" || len(a.Label) > 100 {
+		if !allowedExperienceHref(a.Href) || strings.TrimSpace(a.Label) == "" || len(a.Label) > 100 {
 			return httperror.BadRequest("Invalid assistant action")
 		}
 	}
 	return nil
 }
+
+// refusalRequest matches a message that opens with a request for a high-risk
+// action ("refund order…", "please publish this…"). Mentions elsewhere, such as an
+// experience description saying customers may cancel, are not refused here; the
+// model has no tools for these actions anyway.
+var refusalRequest = regexp.MustCompile(`^\s*(?:(?:please|kindly|zidi,?|can you|could you|i want you to|i want to|help me|go ahead and)\s+)*(?:refund|cancel|publish|activate|bind|upload\s+(?:it|this|that)\b|upload\s+(?:the\s+|my\s+)?(?:flow|provider|experience|journey)|(?:make|set|change)\s+.*\bdefault|change\s+.*\b(?:role|permissions?)|assign\s+.*\brole|invite|remove\s+staff|configure\s+payments?|change\s+(?:my\s+|the\s+)?payment|update\s+(?:my\s+|the\s+)?payment|(?:change\s+|open\s+|edit\s+)?(?:my\s+|the\s+)?payments?\s+(?:settings|configuration))`)
+
 func refusal(text string) (string, []Action) {
-	text = strings.ToLower(text)
+	text = strings.ToLower(strings.TrimSpace(text))
+	if line, _, found := strings.Cut(text, "\n"); found {
+		text = line
+	}
+	if !refusalRequest.MatchString(text) {
+		return "", nil
+	}
 	href, label := "", ""
 	switch {
 	case strings.Contains(text, "refund") || strings.Contains(text, "cancel"):
@@ -424,13 +451,14 @@ func refusal(text string) (string, []Action) {
 		href, label = "/settings/payments", "Open payment settings"
 	case strings.Contains(text, "role") && (strings.Contains(text, "change") || strings.Contains(text, "assign")) || strings.Contains(text, "invite") || strings.Contains(text, "remove staff") || strings.Contains(text, "change permissions"):
 		href, label = "/team", "Open team"
-	case (strings.Contains(text, "publish") || strings.Contains(text, "activate")) && (strings.Contains(text, "flow") || strings.Contains(text, "journey")):
+	case (strings.Contains(text, "publish") || strings.Contains(text, "activate") || strings.Contains(text, "bind") || strings.Contains(text, "upload") || strings.Contains(text, "default")) && (strings.Contains(text, "flow") || strings.Contains(text, "journey") || strings.Contains(text, "experience")):
 		href, label = "/journeys", "Open Flow Studio"
 	case (strings.Contains(text, "publish") || strings.Contains(text, "activate")) && (strings.Contains(text, "channel") || strings.Contains(text, "whatsapp")):
 		href, label = "/settings/whatsapp", "Open WhatsApp settings"
 	}
 	if href == "" {
-		return "", nil
+		// Publishing, activation, binding, uploads and defaults belong to Flow Studio.
+		href, label = "/journeys", "Open Flow Studio"
 	}
 	return "I can't perform that action. Please review it in Admin.", []Action{{Label: label, Href: href}}
 }

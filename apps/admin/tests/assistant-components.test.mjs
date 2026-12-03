@@ -243,3 +243,18 @@ test('tour keeps an off-page Zidi region step as a centred card', () => {
     assert.match(html, /Step 1 of 2/); assert.match(html, /Import menu/); assert.doesNotMatch(html, /tour-spotlight/);
   } finally { globalThis.document = previousDocument; }
 });
+
+test('flow studio sends the initial composed request once with its page and chosen mode', async () => {
+  await withStorage(async () => {
+    const requests = [];
+    const api = fakeApi({ send: async (...args) => { requests.push(args); return { messages: [] }; } });
+    const d = driver('ZidiChat', { effects: true, api });
+    const props = { ...chatProps, surface: 'flow_studio', page: '/journeys/new', initialMessage: 'Mode: guided_questions. Ask for cake size.' };
+    d.render(d.module.ZidiChat, props); await d.flush();
+    d.render(d.module.ZidiChat, props); await d.flush();
+    d.render(d.module.ZidiChat, props); await d.flush();
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0][1], props.initialMessage);
+    assert.equal(requests[0][3], '/journeys/new');
+  });
+});

@@ -483,8 +483,22 @@ func ValidateJourney(d JourneyDefinition) ValidationResult {
 	if err := validateJourneyInput(d); err != nil {
 		add("", err.Error())
 	}
+	// Match the save path: only library or category-template kinds are supported.
+	// Report unknown kinds before a generated candidate is persisted.
+	knownKinds := map[string]bool{}
+	for _, item := range JourneyStepLibrary() {
+		knownKinds[item["kind"]] = true
+	}
+	if template, ok := JourneyTemplate(d.Category); ok {
+		for _, step := range template.Steps {
+			knownKinds[step.Kind] = true
+		}
+	}
 	steps := map[string]JourneyStep{}
 	for _, j := range d.Steps {
+		if !knownKinds[j.Kind] {
+			add(j.Key, "Unknown step type")
+		}
 		steps[j.Key] = j
 	}
 	if _, ok := steps[d.Start]; !ok {

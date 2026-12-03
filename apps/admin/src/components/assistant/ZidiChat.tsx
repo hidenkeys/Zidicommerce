@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Info, Paperclip, Send, X } from 'lucide-react';
 import { Button, ErrorState, Field, IconButton, SkeletonRows, Textarea, ZidiLoader } from '../ui';
 import { ZidiCommerceSymbol } from '../brand/ZidiCommerceLogo';
-import { assistantApi, type Capabilities, type Message, type Proposal, type Surface } from './api';
+import { assistantApi, type Capabilities, type Message, type Proposal, type Surface, type ExperienceStep } from './api';
 import { useAuth } from '../../auth';
+import { hasPermission } from '../../lib/permissions';
 import { ProposalReview } from './ProposalReview';
 import { Link } from 'react-router-dom';
 import { MarkdownLite } from './MarkdownLite';
@@ -34,8 +35,8 @@ export function ChatMessage({ message, onRetry, retryDisabled = false, onNavigat
     <div><strong className="sr-only">{message.role === 'assistant' ? 'Zidi' : 'You'}</strong><MarkdownLite text={message.content} />{message.role === 'assistant' && message.actions?.length ? <div className="zidi-message-actions">{message.actions.filter(action => action.href.startsWith('/') && !action.href.startsWith('//') && !/[\\\s]/.test(action.href)).map((action, index) => <Link key={index} to={action.href} onClick={onNavigate}>{action.label}</Link>)}</div> : null}{message.attachments?.length > 0 && <ul className="zidi-attachment-list">{message.attachments.map((file, index) => <li key={index}><Paperclip size={14} aria-hidden="true" />{file.name}</li>)}</ul>}{message.delivery === 'pending' && <small role="status">Sending…</small>}{message.delivery === 'failed' && <div className="zidi-message-retry"><small>Message not sent.</small><Button size="sm" variant="ghost" disabled={retryDisabled} onClick={onRetry}>Retry message</Button></div>}</div>
   </article>;
 }
-export type ZidiChatProps = { surface: Surface; page?: string; intro: string; suggestedPrompts: string[]; onApplied?: (result: Record<string, unknown>) => void; onCapabilities?: (capabilities: Capabilities) => void; onBusyChange?: (busy: boolean) => void; onReply?: () => void; onNavigate?: () => void; active?: boolean; promptRequest?: { prompt?: string; id: number }; newChatRequest?: number; embeddedHeader?: boolean };
-export function ZidiChat({ surface, page, intro, suggestedPrompts, onApplied, onCapabilities, onBusyChange, onReply, onNavigate, active = true, promptRequest, newChatRequest, embeddedHeader = false }: ZidiChatProps) {
+export type ZidiChatProps = { surface: Surface; page?: string; intro: string; suggestedPrompts: string[]; onApplied?: (result: Record<string, unknown>) => void; onCapabilities?: (capabilities: Capabilities) => void; onBusyChange?: (busy: boolean) => void; onReply?: () => void; onNavigate?: () => void; active?: boolean; promptRequest?: { prompt?: string; id: number }; newChatRequest?: number; embeddedHeader?: boolean; initialMessage?: string; beforeSteps?: ExperienceStep[]; allowExperienceApply?: boolean };
+export function ZidiChat({ surface, page, intro, suggestedPrompts, onApplied, onCapabilities, onBusyChange, onReply, onNavigate, active = true, promptRequest, newChatRequest, embeddedHeader = false, initialMessage, beforeSteps, allowExperienceApply = true }: ZidiChatProps) {
   const { user } = useAuth();
   const storageKey = `zidi-session:${user.organization_id}:${user.id}:${surface}${surface === 'app' ? '' : `:${page ?? ''}`}`;
   const sessionPage = surface === 'app' ? undefined : page;
@@ -61,6 +62,7 @@ export function ZidiChat({ surface, page, intro, suggestedPrompts, onApplied, on
   const picker = useRef<HTMLInputElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const sending = useRef(false);
+  const initialSent = useRef(false);
   useEffect(() => {
     let active = true;
     setLoading(true); setError(''); setSession(''); setMessages([]); setProposals([]); setCapabilities(undefined);
@@ -104,8 +106,8 @@ export function ZidiChat({ surface, page, intro, suggestedPrompts, onApplied, on
     setFileError(invalid);
     if (!invalid) setFiles(combined);
   }
-  async function send(retryId?: string) {
-    const request = retryId ? retries.current.get(retryId) : { text: text.trim(), files: [...files] };
+  async function send(retryId?: string, initialText?: string) {
+    const request = retryId ? retries.current.get(retryId) : { text: initialText ?? text.trim(), files: [...files] };
     if (sending.current || !session || !request || (!request.text && !request.files.length)) return;
     const optimisticId = retryId ?? `local-${Date.now()}-${Math.random()}`;
     retries.current.set(optimisticId, request);
@@ -141,6 +143,12 @@ export function ZidiChat({ surface, page, intro, suggestedPrompts, onApplied, on
     }
     finally { sending.current = false; setBusy(false); callbacks.current.onBusyChange?.(false); if (activeRef.current) composer.current?.focus(); }
   }
+  useEffect(() => {
+    if (initialMessage && session && !loading && !initialSent.current) {
+      initialSent.current = true;
+      void send(undefined, initialMessage);
+    }
+  }, [initialMessage, session, loading]);
   const activeRef = useRef(active);
   activeRef.current = active;
   useEffect(() => { if (active && !loading) composer.current?.focus(); }, [active, loading]);
@@ -158,8 +166,8 @@ export function ZidiChat({ surface, page, intro, suggestedPrompts, onApplied, on
     <div className="zidi-chat-log" ref={log} role="log" aria-label="Conversation with Zidi" aria-live="polite" aria-relevant="additions">
       <ChatMessage message={{ id: 'intro', role: 'assistant', content: intro, attachments: [], created_at: '' }} />
       {loading ? <SkeletonRows rows={2} /> : messages.map(message => <ChatMessage key={message.id} message={message} onNavigate={onNavigate} retryDisabled={busy} onRetry={() => void send(message.id)} />)}
-      {proposals.map(proposal => <ProposalReview key={proposal.id} proposal={proposal} canWrite={!!capabilities?.tools.some(tool => tool.mode === 'write')} canApply={proposal.kind === 'catalogue_import' ? capabilities?.role === 'platform_admin' || capabilities?.role === 'merchant_admin' : !!capabilities?.tools.some(tool => tool.mode === 'write' && tool.name.includes(proposal.kind))} onApplied={onApplied} />)}
-      {busy && <div className="zidi-thinking" role="status"><ZidiLoader size={20} />Zidi is thinking…</div>}
+      {proposals.map(proposal => <ProposalReview key={proposal.id} proposal={proposal} canWrite={!!capabilities?.tools.some(tool => tool.mode === 'write')} canApply={proposal.kind === 'experience_draft' || proposal.kind === 'experience_edit' ? allowExperienceApply && hasPermission(user.role, 'bot.manage') && !!capabilities?.tools.some(tool => tool.mode === 'write') : proposal.kind === 'catalogue_import' ? capabilities?.role === 'platform_admin' || capabilities?.role === 'merchant_admin' : !!capabilities?.tools.some(tool => tool.mode === 'write' && tool.name.includes(proposal.kind))} onApplied={onApplied} beforeSteps={beforeSteps} onRefine={prompt => { setText(prompt ?? 'Please refine this experience draft: '); composer.current?.focus(); }} />)}
+      {busy && <div className="zidi-thinking" role="status"><ZidiLoader size={20} />{surface === 'flow_studio' ? 'Zidi is drafting your experience…' : 'Zidi is thinking…'}</div>}
     </div>
     {error && <ErrorState title={/too many|limit|429/i.test(error) ? 'Zidi needs a moment' : 'Could not complete your request'} body={error} onRetry={!session || error.startsWith('Your message was sent') ? () => setAttempt(value => value + 1) : undefined} />}
     {!messages.length && !loading && <div className="zidi-prompts" aria-label="Suggested prompts">{suggestedPrompts.map(prompt => <Button key={prompt} variant="secondary" size="sm" disabled={busy || !session} onClick={() => { if (/^upload/i.test(prompt)) picker.current?.click(); else { setText(prompt); composer.current?.focus(); } }}>{prompt}</Button>)}</div>}

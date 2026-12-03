@@ -164,6 +164,11 @@ func (s *Service) prepare(ctx context.Context, a auth.CurrentUser, session Sessi
 	var payload any
 	kind := strings.TrimPrefix(name, "draft_")
 	switch name {
+	case "draft_experience", "draft_experience_edit":
+		payload, kind, err = s.prepareExperience(ctx, a, session, name, args)
+		if err != nil {
+			return Proposal{}, err
+		}
 	case "draft_inventory_adjust":
 		var input struct {
 			Adjustments []struct {
@@ -319,16 +324,19 @@ func (s *Service) prepare(ctx context.Context, a auth.CurrentUser, session Sessi
 		return Proposal{}, httperror.BadRequest("Unknown draft tool")
 	}
 	now := s.now()
-	return Proposal{ID: uuid.New(), OrganizationID: a.OrganizationID, SessionID: session.ID, Kind: kind, Status: "pending", Summary: "Prepared " + strings.ReplaceAll(kind, "_", " ") + " draft.", Payload: encoded(payload), Permission: tool.Permission, CreatedBy: a.ID, CreatedAt: now, ExpiresAt: now.Add(24 * time.Hour), Result: json.RawMessage("null")}, nil
+	return Proposal{ID: uuid.New(), OrganizationID: a.OrganizationID, SessionID: session.ID, Kind: kind, Status: "pending", Summary: proposalSummary(kind), Payload: encoded(payload), Permission: tool.Permission, CreatedBy: a.ID, CreatedAt: now, ExpiresAt: now.Add(24 * time.Hour), Result: json.RawMessage("null")}, nil
 }
 
 // All stale checks hold row locks until the enclosing decision transaction commits.
 // Writes always use the same core methods as Admin.
 func (s *Service) applyMutation(ctx context.Context, tx *gorm.DB, a auth.CurrentUser, p Proposal) (any, error) {
-	permissions := map[string]authz.Permission{"inventory_adjust": authz.PermissionInventoryAdjust, "product_update": authz.PermissionCatalogueManage, "store_hours_update": authz.PermissionStoresUpdate}
+	permissions := map[string]authz.Permission{"experience_draft": authz.PermissionBotManage, "experience_edit": authz.PermissionBotManage, "inventory_adjust": authz.PermissionInventoryAdjust, "product_update": authz.PermissionCatalogueManage, "store_hours_update": authz.PermissionStoresUpdate}
 	permission, ok := permissions[p.Kind]
 	if !ok || p.Permission != permission || !a.Role.HasPermission(permission) {
 		return nil, httperror.Forbidden("You no longer have permission to apply this proposal")
+	}
+	if p.Kind == "experience_draft" || p.Kind == "experience_edit" {
+		return s.applyExperience(ctx, tx, a, p)
 	}
 	commerce := core.NewService(tx, nil)
 	switch p.Kind {
@@ -482,4 +490,20 @@ func normalizeHours(hours []Hours) []Hours {
 		out = append(out, h)
 	}
 	return out
+}
+
+func proposalSummary(kind string) string {
+	switch kind {
+	case "inventory_adjust":
+		return "Prepared a stock update for your review."
+	case "product_update":
+		return "Prepared a product update for your review."
+	case "store_hours_update":
+		return "Prepared new opening hours for your review."
+	case "experience_draft":
+		return "Prepared a new experience for your review."
+	case "experience_edit":
+		return "Prepared changes to this experience for your review."
+	}
+	return "Prepared a draft for your review."
 }

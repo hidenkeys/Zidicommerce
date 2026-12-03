@@ -12,7 +12,13 @@ export type CatalogueProposal = ProposalBase & { kind: 'catalogue_import'; paylo
 export type InventoryAdjustProposal = ProposalBase & { kind: 'inventory_adjust'; payload: InventoryAdjustPayload };
 export type ProductUpdateProposal = ProposalBase & { kind: 'product_update'; payload: ProductUpdatePayload };
 export type StoreHoursProposal = ProposalBase & { kind: 'store_hours_update'; payload: StoreHoursPayload };
-export type Proposal = CatalogueProposal | InventoryAdjustProposal | ProductUpdateProposal | StoreHoursProposal;
+export type ExperienceStep = { key: string; type: string; title: string; summary: string; optional?: boolean; required?: boolean; locked?: boolean };
+export type ExperienceValidation = { valid: boolean; errors: { step_key?: string; message: string }[]; warnings: { step_key?: string; message: string }[] };
+export type ExperienceDraftPayload = { mode: 'automated_commerce' | 'guided_questions' | 'whatsapp_flow' | 'ai'; name: string; purpose: string; entry_keyword: string; connection_id?: string; template_id?: string; graph: unknown; steps: ExperienceStep[]; validation: ExperienceValidation };
+export type ExperienceEditPayload = { journey_id: string; version_id: string; base_updated_at: string; graph: unknown; steps: ExperienceStep[]; changes: string[]; validation: ExperienceValidation };
+export type ExperienceDraftProposal = ProposalBase & { kind: 'experience_draft'; payload: ExperienceDraftPayload };
+export type ExperienceEditProposal = ProposalBase & { kind: 'experience_edit'; payload: ExperienceEditPayload };
+export type Proposal = ExperienceDraftProposal | ExperienceEditProposal | CatalogueProposal | InventoryAdjustProposal | ProductUpdateProposal | StoreHoursProposal;
 export type ProposalPayload = Proposal['payload'];
 export type Session = { id: string; surface: Surface; page?: string; created_at: string };
 // The shared client uses the API's standard { data } envelope.

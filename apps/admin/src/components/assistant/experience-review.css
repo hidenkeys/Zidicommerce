@@ -1,0 +1,14 @@
+.experience-review { min-width: 0; }
+.experience-review header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--z-space-2); }
+.experience-review header p { flex-basis: 100%; }
+.experience-outline { display: grid; gap: var(--z-space-3); padding-inline-start: var(--z-space-4); }
+.experience-outline > li { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--z-space-2); padding-block: var(--z-space-2); border-bottom: 1px solid var(--z-line); }
+.experience-outline > li > div { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.experience-outline p { margin-block: var(--z-space-1); }
+.experience-outline small { display: block; color: var(--z-muted); }
+.experience-validation { padding: var(--z-space-3); border: 1px solid var(--z-control-border); border-radius: var(--z-radius-control); background: var(--z-surface-subtle); }
+.experience-validation.has-errors { border-color: var(--z-danger); color: var(--z-danger); background: var(--z-danger-bg); }
+.experience-outline-preview { margin-block: var(--z-space-4); }
+.experience-outline-preview .wa-phone { width: 100%; max-width: 360px; margin-inline: auto; }
+.experience-review .zidi-draft-actions { flex-wrap: wrap; }
+@media (max-width: 600px) { .experience-review .zidi-draft-actions > button { flex: 1 1 100%; } }

@@ -19,6 +19,24 @@ func mockRoute(text string) (string, map[string]any) {
 	case strings.Contains(text, "how do i") || strings.Contains(text, "how to"):
 		args["question"] = text
 		return "help_answer", args
+	case strings.Contains(text, "templates"):
+		return "list_journey_templates", args
+	case strings.Contains(text, "experiences") && strings.Contains(text, "list"):
+		return "list_experiences", args
+	case strings.Contains(text, "experience") || strings.Contains(text, "journey") || strings.Contains(text, "flow"):
+		mode := "guided_questions"
+		for _, m := range []string{"automated_commerce", "guided_questions", "whatsapp_flow", "ai"} {
+			if strings.Contains(text, m) && (m != "ai" || regexp.MustCompile(`\bai\b`).MatchString(text)) {
+				mode = m
+			}
+		}
+		if strings.Contains(text, "whatsapp flow") {
+			mode = "whatsapp_flow"
+		}
+		if strings.Contains(text, "automated") {
+			mode = "automated_commerce"
+		}
+		return "draft_experience", map[string]any{"mode": mode, "name": "Customer experience", "purpose": "Help customers", "description": text}
 	case strings.Contains(text, "set stock") || strings.Contains(text, "restock"):
 		return "draft_inventory_adjust", args
 	case strings.Contains(text, "rename") || strings.Contains(text, "price"):

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { ArrowDown, ArrowLeft, ArrowUp, Copy, GitBranch, GripVertical, History, Lock, MessageSquare, Pause, Play, Plus, Redo2, RotateCcw, Save, Settings2, ShieldCheck, Smartphone, Trash2, Undo2 } from "lucide-react";
 import { apiDelete, apiGet, apiPost, apiPut } from "../../api/client";
 import { useAuth } from "../../auth";
@@ -13,6 +13,7 @@ import { StepInspector } from "./StepInspector";
 import { AIConversationPreview, useAIConversationPreview } from "./AIConversationPreview";
 import { ModeEditor } from "./ModeEditor";
 import { ExperienceLibrary } from "./ExperienceLibrary";
+import { ZidiAssistantSheet } from "../assistant/ZidiAssistantSheet";
 import { NewExperience } from "./NewExperience";
 import { Drawer } from "../ui";
 import { PreviewSheet } from "../whatsapp/PreviewSheet";
@@ -38,7 +39,8 @@ export function FlowStudio() {
   const { user } = useAuth();
   const aiPreview = useAIConversationPreview(user.organization_id);
   const [searchParams] = useSearchParams();
-  const linkedJourney = searchParams.get("journey") || "";
+  const { journeyId } = useParams();
+  const linkedJourney = journeyId === "new" ? "" : journeyId || searchParams.get("journey") || "";
   const openedLink = useRef("");
   const canEdit = hasPermission(user.role, "bot.manage");
   const canPublish = hasPermission(user.role, "bot.publish");
@@ -59,7 +61,9 @@ export function FlowStudio() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [newOpen, setNewOpen] = useState(false);
+  const [newOpen, setNewOpen] = useState(journeyId === "new");
+  const [describeNew, setDescribeNew] = useState(false);
+  const [zidiOpen, setZidiOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const closePreview = useCallback(() => setPreviewOpen(false), []);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -120,11 +124,10 @@ export function FlowStudio() {
     const key = `${user.organization_id}:${linkedJourney}`;
     if (openedLink.current === key) return;
     openedLink.current = key;
-    if (!rows.some(row => row.id === linkedJourney)) { setError("This journey is unavailable in this workspace."); return; }
     let current = true;
     let settled = false;
     void apiGet<Detail>(`/journeys/${encodeURIComponent(linkedJourney)}`)
-      .then(response => { settled = true; if (current) accept(response.data); })
+      .then(response => { settled = true; if (current) { accept(response.data); setNewOpen(false); } })
       .catch(reason => { settled = true; if (current) setError(reason instanceof Error ? reason.message : "Could not open the linked journey."); });
     return () => { current = false; if (!settled && openedLink.current === key) openedLink.current = ""; };
   }, [linkedJourney, loading, loadFailure, user.organization_id, user.role]);
@@ -262,6 +265,7 @@ export function FlowStudio() {
   return <Page description={detail ? "Build, validate and preview this customer experience." : "Build customer experiences from a template or start with your own flow."} title={detail ? draft?.name ?? "Flow Studio" : "Flow Studio"} breadcrumbs={detail ? [{ label: "Flow Studio", to: "/journeys" }, { label: `Version ${detail.version.version_number}` }] : undefined} actions={detail ? <>
     <Badge><ModeIcon size={14} style={{ color: experienceMode(draft?.mode)?.accent }} />{experienceModeLabel(draft?.mode)}</Badge>
     <Badge tone={dirty || experienceStatus(detail.journey, detail.binding) === "Paused" ? "warning" : experienceStatus(detail.journey, detail.binding) === "Live" ? "success" : "neutral"}>{dirty ? "Unsaved changes" : experienceStatus(detail.journey, detail.binding)}</Badge>
+    <Button className="secondary" disabled={!editable || busy || dirty} aria-describedby="studio-zidi-note" onClick={() => setZidiOpen(true)}>Ask Zidi</Button>
     <IconButton label="Experience settings" icon={Settings2} onClick={() => setSettingsOpen(true)} />
     <IconButton label="Version history" icon={History} onClick={() => setHistoryOpen(true)} />
     {editable ? <Button icon={Save} loading={busy} onClick={() => void run(save)} disabled={!dirty}>Save draft</Button> : capabilities.clone ? <Button icon={Copy} loading={busy} onClick={() => leaving(async () => { accept((await apiPost<Detail>(`/journeys/${detail.journey.id}/drafts`, { source_version_id: detail.version.id })).data); })}>New draft</Button> : null}
@@ -271,7 +275,8 @@ export function FlowStudio() {
     <Button className="secondary" disabled={busy || dirty || (draft?.mode === "ai" && (aiPreview.busy || !hasPermission(user.role, "ai.use")))} onClick={() => { setPreviewOpen(true); if (draft?.mode === "ai") void aiPreview.start(); else void run(startPreview); }}>Test</Button>
   </> : canEdit ? <Button className="primary" icon={Plus} onClick={() => setNewOpen(true)}>New experience</Button> : undefined}>
     <Flash message={error} /><Flash message={notice} tone="success" />
-    {!detail || !draft ? <ExperienceLibrary rows={rows} connections={connections} onOpen={id => void run(() => openJourney(id))} onCreate={canEdit ? () => setNewOpen(true) : undefined} /> : <>
+    {!detail || !draft ? <ExperienceLibrary rows={rows} connections={connections} onOpen={id => void run(() => openJourney(id))} onDescribe={canEdit ? () => { setDescribeNew(true); setNewOpen(true); } : undefined} onCreate={canEdit ? () => { setDescribeNew(false); setNewOpen(true); } : undefined} /> : <>
+      <p id="studio-zidi-note" className="muted">{!canEdit ? "Ask Zidi requires bot.manage permission." : !editable ? "Create a New draft before asking Zidi to edit this experience." : dirty ? "Save your draft before asking Zidi for changes." : "Zidi edits drafts. Finish validation, publishing and binding in the editor."}</p>
       <div className="journey-toolbar"><IconButton label="Back to Flow Studio" icon={ArrowLeft} disabled={busy} onClick={() => leaving(async () => { setDetail(undefined); setDraft(undefined); })} /><span className="muted">Version {detail.version.version_number} · {friendly(detail.version.status)}</span><span className="journey-spacer" />
         <Button icon={GitBranch} className="secondary" onClick={()=>setArchitectOpen(true)}>Zidi Architect</Button>
         <IconButton label="Undo" icon={Undo2} disabled={busy || !editable || !past.length} onClick={() => { const previous = past[past.length - 1]; if (previous) { setFuture(old => [draft, ...old]); setDraft(previous); setPast(old => old.slice(0, -1)); setPreview(undefined); setLines([]); setCompilation(undefined); } }} />
@@ -287,7 +292,7 @@ export function FlowStudio() {
         {previewOpen ? <div className="studio-preview-sheet"><PreviewSheet title="Live preview" full onClose={closePreview}>{previewPanel}</PreviewSheet></div> : null}
       </div>
     </>}
-    <NewExperience open={newOpen} onClose={() => setNewOpen(false)} templates={templates} connections={connections} busy={busy} error={error} onCreate={input => void run(async () => {
+    <NewExperience startWithZidi={describeNew} open={newOpen} onClose={() => setNewOpen(false)} templates={templates} connections={connections} busy={busy} error={error} onCreate={input => void run(async () => {
       const created = (await apiPost<Detail>("/journeys", { template: input.template, name: input.name })).data;
       accept(created); setNewOpen(false);
       const connection = connections.find(item => item.id === input.connection_id);
@@ -297,6 +302,7 @@ export function FlowStudio() {
       accept((await apiPut<Detail>(`/journey-versions/${created.version.id}`, definition)).data);
       await loadList();
     })} />
+    {detail && draft && <ZidiAssistantSheet key={detail.journey.id} open={zidiOpen} onClose={() => setZidiOpen(false)} surface="flow_studio" page={`/journeys/${detail.journey.id}`} intro="Describe the change you want. Zidi prepares edits for review; you finish validation, publishing and binding in Flow Studio." suggestedPrompts={["Add a question asking for delivery address", "Make the welcome message friendlier", "Explain why validation fails"]} allowExperienceApply={editable && !dirty} beforeSteps={detail.definition.steps.map(item => ({ key: item.key, type: item.kind, title: item.title, summary: item.text, required: item.required, locked: item.locked }))} onApplied={result => { void run(async () => { await openJourney(detail.journey.id, typeof result.version_id === "string" ? result.version_id : undefined); await loadList(); }); }} />}
     <Drawer open={settingsOpen && Boolean(draft)} title="Experience settings" onClose={() => setSettingsOpen(false)}>
       {draft ? <><Flash message={error} /><fieldset disabled={!editable}><label>Name<input value={draft.name} maxLength={120} onChange={e => change({ ...draft, name: e.target.value })} /></label><label>Purpose<textarea value={draft.purpose} onChange={e => change({ ...draft, purpose: e.target.value })} /></label><p><strong>{experienceModeLabel(draft.mode)}</strong></p><p role="status">{experienceHelp[draft.mode]}</p><p>Messaging charges depend on applicable Meta rules and your provider. A Flow is not a guaranteed single charge. AI token usage and payment processing fees are separate.</p><label>Channel connection<select value={draft.connection_id ?? ""} onChange={e => { const connection = connections.find(c => c.id === e.target.value); change({ ...draft, connection_id: e.target.value || undefined, channel: connection?.provider ?? "whatsapp" }); }}><option value="">Unbound preview</option>{connections.filter(c => c.status !== "archived").map(c => <option key={c.id} value={c.id}>{c.display_name} · {c.provider}</option>)}</select></label><label>Entry button label<input maxLength={20} value={draft.entry_cta ?? ""} onChange={e => change({...draft, entry_cta:e.target.value})} /></label><label>Entry keyword<input value={draft.trigger} maxLength={48} pattern="[a-z][a-z0-9_]*" onChange={e => change({ ...draft, trigger: e.target.value })} /></label>{route("Start step", draft.start, start => change({ ...draft, start }))}<label>Session expiry (minutes)<input type="number" min={5} max={10080} value={draft.ttl_minutes} onChange={e => change({ ...draft, ttl_minutes: Number(e.target.value) })} /></label></fieldset>
         {detail?.binding && canPublish && detail.journey.status !== "archived" ? <label>Active presentation<select value={detail.binding.mode} disabled={busy || dirty} onChange={e => { const mode = e.target.value; setConfirmAction({ title: "Switch presentation?", body: "Only new sessions will change. Active sessions keep their current presentation.", run: async () => { const version = detail.versions.find(v => v.id === detail.binding!.version_id); if (version) await activate(version, mode, detail.binding!.paused); } }); }}><option value="automated_commerce">Automated Commerce</option><option value="guided_questions">Guided Questions</option><option value="guided_chat">Legacy guided chat</option><option value="whatsapp_flow">WhatsApp Flow</option><option value="ai">AI Conversation</option></select></label> : null}

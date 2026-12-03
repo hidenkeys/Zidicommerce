@@ -1170,6 +1170,7 @@ export default function App() {
           <Route path="conversations" element={<ConversationsPage />} />
           <Route path="knowledge" element={<KnowledgePage />} />
           <Route path="journeys" element={<JourneysPage />} />
+          <Route path="journeys/:journeyId" element={<JourneysPage />} />
           <Route path="team" element={<TeamPage />} />
           <Route path="settings/business" element={<BusinessPage />} />
           <Route path="settings/payments" element={<PaymentsPage />} />
