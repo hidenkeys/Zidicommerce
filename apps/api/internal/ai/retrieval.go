@@ -24,6 +24,30 @@ type KnowledgeRequest struct {
 	OrganizationID uuid.UUID
 	Query          string
 	MaxResults     int
+	// SourceType limits retrieval to knowledge entries of one source type
+	// (for example bot.KnowledgeSourceDocumentChunk) and skips legacy FAQs.
+	SourceType string
+}
+
+// loadKnowledgeCandidates loads the active knowledge entries and legacy FAQs a
+// request may rank, honouring the optional source-type filter.
+func loadKnowledgeCandidates(ctx context.Context, db *gorm.DB, req KnowledgeRequest) ([]bot.KnowledgeEntry, []bot.FAQ, error) {
+	var entries []bot.KnowledgeEntry
+	query := db.WithContext(ctx).Where("organization_id = ? AND status = ?", req.OrganizationID, core.StatusActive)
+	if req.SourceType != "" {
+		query = query.Where("source_type = ?", req.SourceType)
+	}
+	if err := query.Find(&entries).Error; err != nil {
+		return nil, nil, err
+	}
+	if req.SourceType != "" {
+		return entries, nil, nil
+	}
+	var faqs []bot.FAQ
+	if err := db.WithContext(ctx).Where("organization_id = ? AND status = ?", req.OrganizationID, core.StatusActive).Find(&faqs).Error; err != nil {
+		return nil, nil, err
+	}
+	return entries, faqs, nil
 }
 
 type KnowledgeResult struct {
@@ -43,12 +67,8 @@ func (r lexicalFAQRetriever) Retrieve(ctx context.Context, req KnowledgeRequest)
 	if len(queryParts) == 0 {
 		return KnowledgeResult{}, nil
 	}
-	var entries []bot.KnowledgeEntry
-	if err := r.db.WithContext(ctx).Where("organization_id = ? AND status = ?", req.OrganizationID, core.StatusActive).Find(&entries).Error; err != nil {
-		return KnowledgeResult{}, err
-	}
-	var faqs []bot.FAQ
-	if err := r.db.WithContext(ctx).Where("organization_id = ? AND status = ?", req.OrganizationID, core.StatusActive).Find(&faqs).Error; err != nil {
+	entries, faqs, err := loadKnowledgeCandidates(ctx, r.db, req)
+	if err != nil {
 		return KnowledgeResult{}, err
 	}
 	return rankStructuredKnowledge(req, queryParts, entries, faqs), nil
@@ -189,6 +209,9 @@ type retrievalEngine struct {
 	db        *gorm.DB
 	commerce  *core.Service
 	knowledge KnowledgeRetriever
+	// documentSearch is on when semantic search is available; general
+	// questions then also look in the merchant's documents.
+	documentSearch bool
 }
 
 func newRetrievalEngine(db *gorm.DB, commerce *core.Service) retrievalEngine {
@@ -199,7 +222,8 @@ func newRetrievalEngineWithKnowledge(db *gorm.DB, commerce *core.Service, knowle
 	if knowledge == nil {
 		knowledge = lexicalFAQRetriever{db: db}
 	}
-	return retrievalEngine{db: db, commerce: commerce, knowledge: knowledge}
+	_, semantic := knowledge.(hybridKnowledgeRetriever)
+	return retrievalEngine{db: db, commerce: commerce, knowledge: knowledge, documentSearch: semantic}
 }
 
 func (r retrievalEngine) BuildGrounding(ctx context.Context, session runtime.ConversationSession, text string, state AIConversationState, security SecurityDecision) (GroundingContext, []UnknownFact, error) {
@@ -341,10 +365,28 @@ func (r retrievalEngine) BuildGrounding(ctx context.Context, session runtime.Con
 		}
 		grounding.FAQs = result.Matches
 		grounding.Knowledge = result.Entries
+		if plan.Intent == IntentFAQ && len(result.Matches) > 0 {
+			// "How much is delivery?" or "do you have a loyalty card?" also run
+			// catalogue lookups because of their wording. When merchant
+			// knowledge answers and the catalogue found nothing, those misses
+			// are not gaps in the answer.
+			dropCatalogueMisses(&grounding)
+		}
 		grounding.Unknowns = append(grounding.Unknowns, result.Unknown...)
 		grounding.Sources = append(grounding.Sources, GroundingSource{Name: "merchant_knowledge_entries,bot_faqs", Authority: "merchant_knowledge", Confidence: 1})
 		if len(result.Matches) == 0 && len(result.Unknown) == 0 {
 			grounding.Unknowns = append(grounding.Unknowns, UnknownFact{Kind: "policy", Detail: "No configured merchant knowledge matched the request"})
+		}
+	} else if r.documentSearch && documentLookupApplies(plan, grounding) {
+		// Questions outside the built-in vocabulary, or catalogue questions the
+		// catalogue could not answer, may be answered by the merchant's
+		// documents. A miss adds nothing and leaves the conversation exactly as
+		// before.
+		if result, err := r.knowledge.Retrieve(ctx, KnowledgeRequest{OrganizationID: session.OrganizationID, Query: text, MaxResults: 3, SourceType: bot.KnowledgeSourceDocumentChunk}); err == nil && len(result.Matches) > 0 && len(result.Conflicts) == 0 {
+			grounding.FAQs = append(grounding.FAQs, result.Matches...)
+			grounding.Knowledge = append(grounding.Knowledge, result.Entries...)
+			grounding.Sources = append(grounding.Sources, GroundingSource{Name: "merchant_documents", Authority: "merchant_knowledge", Confidence: 1})
+			dropCatalogueMisses(&grounding)
 		}
 	}
 	if plan.Orders && session.CustomerID != nil {
@@ -362,6 +404,37 @@ func (r retrievalEngine) BuildGrounding(ctx context.Context, session runtime.Con
 	}
 	setConstraints(&grounding)
 	return grounding, grounding.Unknowns, nil
+}
+
+// dropCatalogueMisses removes the product and stock misses of a catalogue
+// lookup that found nothing, once merchant knowledge answers the question. A
+// location miss is only removed when that knowledge names the place asked
+// about.
+func dropCatalogueMisses(grounding *GroundingContext) {
+	if len(grounding.Products) > 0 || len(grounding.Inventory) > 0 || len(grounding.Stores) > 0 {
+		return
+	}
+	grounding.Unknowns = withoutUnknownKind(grounding.Unknowns, "product")
+	grounding.Unknowns = withoutUnknownKind(grounding.Unknowns, "inventory")
+	if faqCoversRequestedLocation(*grounding) {
+		grounding.Unknowns = withoutUnknownKind(grounding.Unknowns, "location")
+	}
+}
+
+// documentLookupApplies reports whether a question that did not use merchant
+// knowledge should also look in the merchant's documents: general questions,
+// and product, store or stock questions the catalogue had nothing for.
+func documentLookupApplies(plan retrievalPlan, grounding GroundingContext) bool {
+	switch plan.Intent {
+	case IntentGeneral:
+		return true
+	case IntentCommerce, IntentInventory:
+		return !plan.Orders &&
+			len(grounding.Products) == 0 && len(grounding.Stores) == 0 && len(grounding.Inventory) == 0 &&
+			grounding.Resolved.ProductStatus != ResolutionAmbiguous && grounding.Resolved.StoreStatus != ResolutionAmbiguous
+	default:
+		return false
+	}
 }
 
 func (r retrievalEngine) merchantIdentity(ctx context.Context, orgID uuid.UUID) (MerchantIdentity, error) {
@@ -580,12 +653,13 @@ func faqFromKnowledgeEntry(entry GroundedKnowledge) GroundedFAQ {
 		question = entry.Title
 	}
 	return GroundedFAQ{
-		ID:        entry.ID,
-		Question:  question,
-		Answer:    entry.Answer,
-		Category:  firstNonEmpty(entry.Category, entry.Kind),
-		Score:     entry.Score,
-		MatchedOn: entry.MatchedOn,
+		ID:         entry.ID,
+		Question:   question,
+		Answer:     entry.Answer,
+		Category:   firstNonEmpty(entry.Category, entry.Kind),
+		SourceType: entry.SourceType,
+		Score:      entry.Score,
+		MatchedOn:  entry.MatchedOn,
 	}
 }
 

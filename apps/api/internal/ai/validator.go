@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/hidenkeys/zidicommerce/apps/api/internal/bot"
 )
 
 type ValidationResult struct {
@@ -52,7 +53,70 @@ func validateCustomerResponse(answer string, grounding GroundingContext) Validat
 	result = validateGroundedComparison(answer, grounding, result)
 	result = validateGroundedFAQs(answer, grounding, result)
 	result = validateRequiredGroundedFacts(answer, grounding, result)
+	result = validateDocumentNumbers(answer, grounding, result)
 	return result
+}
+
+var answerNumberPattern = regexp.MustCompile(`[0-9][0-9,]*(?:\.[0-9]+)?`)
+
+// validateDocumentNumbers rejects answers drawn from merchant documents that
+// state a number (a fee, a notice period, a time) found neither in the
+// grounded facts nor in the customer's message. Small models fill gaps in an
+// excerpt with plausible figures; this catches them.
+func validateDocumentNumbers(answer string, grounding GroundingContext, result ValidationResult) ValidationResult {
+	if !grounding.hasDocumentKnowledge() {
+		return result
+	}
+	allowed := map[string]bool{}
+	sources := grounding.PromptContext() + " " + grounding.Requested.RawText + " " + joinFAQText(grounding.FAQs)
+	for _, number := range answerNumberPattern.FindAllString(sources, -1) {
+		allowed[canonicalAnswerNumber(number)] = true
+	}
+	allowedDurations := map[string]bool{}
+	for _, duration := range durationsInText(sources) {
+		allowedDurations[duration] = true
+		count, _, _ := strings.Cut(duration, " ")
+		allowed[count] = true
+	}
+	for _, number := range answerNumberPattern.FindAllString(answer, -1) {
+		if !allowed[canonicalAnswerNumber(number)] {
+			return result.add("unsupported_number")
+		}
+	}
+	for _, duration := range durationsInText(answer) {
+		if !allowedDurations[duration] {
+			return result.add("unsupported_number")
+		}
+	}
+	return result
+}
+
+var (
+	durationPattern = regexp.MustCompile(`(?i)\b([0-9]+|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen|twenty[- ]four|thirty|forty[- ]eight|seventy[- ]two)\s+(?:working\s+|business\s+|full\s+)?(minute|hour|day|week|month|year)s?\b`)
+	durationWords   = map[string]string{"a": "1", "an": "1", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10", "eleven": "11", "twelve": "12", "fourteen": "14", "twenty-four": "24", "thirty": "30", "forty-eight": "48", "seventy-two": "72"}
+)
+
+// durationsInText returns durations such as "72 hours" or "two weeks" as
+// "<count> <unit>", so a spelled-out period can be checked like a figure.
+func durationsInText(text string) []string {
+	matches := durationPattern.FindAllStringSubmatch(text, -1)
+	durations := make([]string, 0, len(matches))
+	for _, match := range matches {
+		count := strings.ReplaceAll(strings.ToLower(match[1]), " ", "-")
+		if digits, ok := durationWords[count]; ok {
+			count = digits
+		}
+		durations = append(durations, count+" "+strings.ToLower(match[2]))
+	}
+	return durations
+}
+
+func canonicalAnswerNumber(value string) string {
+	value = strings.TrimRight(strings.ReplaceAll(value, ",", ""), ".")
+	if whole, fraction, ok := strings.Cut(value, "."); ok && strings.Trim(fraction, "0") == "" {
+		value = whole
+	}
+	return value
 }
 
 func (r ValidationResult) add(reason string) ValidationResult {
@@ -75,14 +139,57 @@ func validatePrices(answer string, grounding GroundingContext, result Validation
 	for _, order := range grounding.Orders {
 		allowed[normalizeMoneyText(formatGroundedMoney(order.TotalMinor, order.Currency))] = struct{}{}
 	}
-	pricePattern := regexp.MustCompile(`(?i)(?:ngn|₦)\s*([0-9][0-9,\.]*)`)
-	for _, match := range pricePattern.FindAllString(answer, -1) {
-		normalized := normalizeMoneyText(match)
-		if _, ok := allowed[normalized]; !ok {
-			return result.add("unsupported_or_contradictory_price")
+	// Amounts the merchant wrote in their own knowledge (a delivery fee in a
+	// policy, a price list in a document) are grounded facts too.
+	knowledgeAmounts := map[string]struct{}{}
+	for _, faq := range grounding.FAQs {
+		for _, amount := range moneyAmountsInText(faq.Answer) {
+			knowledgeAmounts[amount] = struct{}{}
 		}
 	}
+	for _, entry := range grounding.Knowledge {
+		for _, amount := range moneyAmountsInText(entry.Answer) {
+			knowledgeAmounts[amount] = struct{}{}
+		}
+	}
+	for _, match := range answerPricePattern.FindAllString(answer, -1) {
+		normalized := normalizeMoneyText(match)
+		if _, ok := allowed[normalized]; ok {
+			continue
+		}
+		if _, ok := knowledgeAmounts[moneyAmountDigits(match)]; ok {
+			continue
+		}
+		return result.add("unsupported_or_contradictory_price")
+	}
 	return result
+}
+
+var (
+	answerPricePattern    = regexp.MustCompile(`(?i)(?:ngn|₦)\s*([0-9][0-9,\.]*)`)
+	knowledgePricePattern = regexp.MustCompile(`(?:(?i:ngn|₦)\s*[0-9][0-9,]*(?:\.[0-9]+)?|\bN\s?[0-9][0-9,]*(?:\.[0-9]+)?|[0-9][0-9,]*(?:\.[0-9]+)?\s*(?i:naira|ngn))`)
+	amountDigitsPattern   = regexp.MustCompile(`[0-9][0-9,]*(?:\.[0-9]+)?`)
+)
+
+// moneyAmountsInText returns the normalized amounts written as naira in text.
+func moneyAmountsInText(text string) []string {
+	var amounts []string
+	for _, match := range knowledgePricePattern.FindAllString(text, -1) {
+		if digits := moneyAmountDigits(match); digits != "" {
+			amounts = append(amounts, digits)
+		}
+	}
+	return amounts
+}
+
+// moneyAmountDigits reduces "₦2,000.00" or "NGN 2000" to "2000".
+func moneyAmountDigits(value string) string {
+	digits := amountDigitsPattern.FindString(value)
+	digits = strings.ReplaceAll(digits, ",", "")
+	if strings.Contains(digits, ".") {
+		digits = strings.TrimRight(strings.TrimRight(digits, "0"), ".")
+	}
+	return digits
 }
 
 func normalizeMoneyText(value string) string {
@@ -195,10 +302,23 @@ func validateGroundedFAQs(answer string, grounding GroundingContext, result Vali
 		return result
 	}
 	normalized := normalizeAnswerFactText(answer)
+	documentMatches, documentCovered := 0, false
 	for _, faq := range grounding.FAQs {
+		if faq.SourceType == bot.KnowledgeSourceDocumentChunk {
+			// Several excerpts are retrieved for context; the answer only has
+			// to draw on one of them.
+			documentMatches++
+			if !documentCovered && faqAnswerCovered(normalized, faq.Answer) {
+				documentCovered = true
+			}
+			continue
+		}
 		if !faqAnswerCovered(normalized, faq.Answer) {
 			return result.add("missing_grounded_faq")
 		}
+	}
+	if documentMatches > 0 && !documentCovered {
+		return result.add("missing_grounded_faq")
 	}
 	return result
 }
@@ -268,6 +388,11 @@ func canAnswerDeterministically(grounding GroundingContext) bool {
 	if unknownRequiresRefusal(grounding) {
 		return true
 	}
+	// Document excerpts are long passages; replying with them verbatim would
+	// paste a page into WhatsApp. The model answers from them instead.
+	if grounding.hasDocumentKnowledge() {
+		return false
+	}
 	if grounding.Requested.NeedsFAQ && len(grounding.FAQs) > 0 && !groundedFAQsAnswerRequest(grounding) {
 		return true
 	}
@@ -331,6 +456,16 @@ func hasUnknownKind(grounding GroundingContext, kind string) bool {
 		}
 	}
 	return false
+}
+
+func withoutUnknownKind(unknowns []UnknownFact, kind string) []UnknownFact {
+	kept := unknowns[:0:0]
+	for _, unknown := range unknowns {
+		if unknown.Kind != kind {
+			kept = append(kept, unknown)
+		}
+	}
+	return kept
 }
 
 func faqCoversRequestedLocation(grounding GroundingContext) bool {
@@ -607,8 +742,17 @@ func deterministicFallback(grounding GroundingContext) string {
 func uniqueFAQAnswers(faqs []GroundedFAQ) []string {
 	answers := make([]string, 0, len(faqs))
 	seen := make(map[string]struct{}, len(faqs))
+	documentExcerptUsed := false
 	for _, faq := range faqs {
 		answer := strings.TrimSpace(faq.Answer)
+		if faq.SourceType == bot.KnowledgeSourceDocumentChunk {
+			// Never paste a whole chunk: one short excerpt from the best match.
+			if documentExcerptUsed {
+				continue
+			}
+			documentExcerptUsed = true
+			answer = documentExcerpt(answer, documentExcerptMaxRunes)
+		}
 		if answer == "" {
 			continue
 		}
@@ -733,4 +877,27 @@ func cheapestGroundedVariant(products []GroundedProduct) (GroundedProduct, Groun
 		}
 	}
 	return bestProduct, bestVariant, found
+}
+
+const documentExcerptMaxRunes = 300
+
+// documentExcerpt returns the leading sentences of a document chunk, at most
+// maxRunes long, for the rare fallback when the model cannot be used.
+func documentExcerpt(text string, maxRunes int) string {
+	text = strings.Join(strings.Fields(strings.TrimPrefix(strings.TrimSpace(text), "\u2026")), " ")
+	if text == "" {
+		return ""
+	}
+	runes := []rune(text)
+	if len(runes) <= maxRunes {
+		return text
+	}
+	cut := string(runes[:maxRunes])
+	if idx := strings.LastIndexAny(cut, ".!?"); idx >= maxRunes/3 {
+		return strings.TrimSpace(cut[:idx+1])
+	}
+	if idx := strings.LastIndex(cut, " "); idx > 0 {
+		cut = cut[:idx]
+	}
+	return strings.TrimSpace(cut) + "\u2026"
 }
