@@ -25,11 +25,11 @@ export function clearStoredToken() {
   localStorage.removeItem(TOKEN_KEY);
 }
 
-async function request<T>(method: string, path: string, body?: JsonBody): Promise<ApiDataResponse<T>> {
+async function request<T>(method: string, path: string, body?: JsonBody | FormData): Promise<ApiDataResponse<T>> {
   const token = getStoredToken();
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
+  const isForm = body instanceof FormData;
+  // The browser sets the multipart boundary itself for FormData bodies.
+  const headers: Record<string, string> = isForm ? {} : { "Content-Type": "application/json" };
   if (token && !isPublicPath(path)) {
     headers.Authorization = `Bearer ${token}`;
   }
@@ -39,7 +39,7 @@ async function request<T>(method: string, path: string, body?: JsonBody): Promis
     response = await fetch(`${API_BASE_URL}${path}`, {
       method,
       headers,
-      body: body ? JSON.stringify(body) : undefined,
+      body: isForm ? body : body ? JSON.stringify(body) : undefined,
     });
   } catch {
     throw new Error("Network error. Could not reach the API.");
@@ -54,6 +54,7 @@ async function request<T>(method: string, path: string, body?: JsonBody): Promis
       403: "You do not have permission to perform this action.",
       404: "This item is no longer available. Refresh the page to see the latest information.",
       409: "This item changed while you were working. Refresh the page and try again.",
+      413: "This file is too large to upload.",
       429: "Too many requests were made. Wait a moment and try again.",
       503: path === "/auth/forgot-password" ? "Password recovery email is unavailable. Contact your workspace administrator." : "This service is temporarily unavailable. Please try again shortly.",
       500: "Something went wrong while completing this action. Try again.",
@@ -83,6 +84,11 @@ export function apiPatch<T>(path: string, body: JsonBody) {
 
 export function apiPut<T>(path: string, body: JsonBody) {
   return request<T>("PUT", path, body);
+}
+
+/** Sends a multipart form, for example a file upload. */
+export function apiUpload<T>(path: string, form: FormData) {
+  return request<T>("POST", path, form);
 }
 
 export function apiDelete<T>(path: string, body?: JsonBody) {

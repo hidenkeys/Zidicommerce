@@ -1,0 +1,45 @@
+/* Document upload on the Business knowledge page. */
+.doc-add {
+  display: grid;
+  gap: var(--z-space-3);
+  margin-top: var(--z-space-3);
+  margin-bottom: var(--z-space-4);
+}
+
+.doc-dropzone {
+  display: grid;
+  justify-items: center;
+  gap: var(--z-space-2);
+  padding: var(--z-space-6) var(--z-space-4);
+  border: 1.5px dashed var(--z-control-border);
+  border-radius: var(--z-radius-panel);
+  background: var(--z-surface-subtle);
+  color: var(--z-ink);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color var(--z-duration-fast) var(--z-ease-out), background-color var(--z-duration-fast) var(--z-ease-out);
+}
+
+.doc-dropzone svg {
+  color: var(--z-brand);
+}
+
+.doc-dropzone:hover,
+.doc-dropzone.is-dragging {
+  border-color: var(--z-brand);
+  background: var(--z-selected);
+}
+
+.doc-dropzone:focus-within {
+  outline: 3px solid var(--z-focus);
+  outline-offset: 2px;
+}
+
+.doc-dropzone.is-busy {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+.doc-add > .tabs {
+  justify-self: start;
+}

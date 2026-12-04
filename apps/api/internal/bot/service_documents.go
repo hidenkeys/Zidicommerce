@@ -15,7 +15,10 @@ import (
 	"gorm.io/gorm"
 )
 
-const documentChunkMaxLength = 1200
+const (
+	documentChunkMaxLength     = 1200
+	documentChunkOverlapLength = 150
+)
 
 type documentChunkDraft struct {
 	Title   string
@@ -70,6 +73,10 @@ func (s *Service) GetDocumentSource(ctx context.Context, actor auth.CurrentUser,
 	}
 	source.LinkedKnowledgeCount = sources[0].LinkedKnowledgeCount
 	source.ActiveLinkedKnowledgeCount = sources[0].ActiveLinkedKnowledgeCount
+	source.EmbeddingReadyCount = sources[0].EmbeddingReadyCount
+	source.EmbeddingPendingCount = sources[0].EmbeddingPendingCount
+	source.EmbeddingFailedCount = sources[0].EmbeddingFailedCount
+	source.AutoApproved = sources[0].AutoApproved
 	return source, nil
 }
 
@@ -81,19 +88,12 @@ func (s *Service) CreateDocumentSource(ctx context.Context, actor auth.CurrentUs
 	if err != nil {
 		return DocumentSource{}, err
 	}
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&source).Error; err != nil {
-			return err
-		}
-		chunks := documentChunksFromDrafts(actor.OrganizationID, source.ID, drafts)
-		if len(chunks) > 0 {
-			if err := tx.Create(&chunks).Error; err != nil {
-				return err
-			}
-		}
-		return auditTx(tx, actor.OrganizationID, actor.ID, "merchant_document_source", source.ID, "document_source_created", documentSourceAuditMetadata(source, len(chunks)))
-	})
-	if err != nil {
+	if len(drafts) > maxDocumentChunks {
+		return DocumentSource{}, httperror.BadRequest("This document is too long. Split it into smaller parts.")
+	}
+	// Chunks are used by the assistant straight away; merchants can still edit
+	// or archive any of them.
+	if err := s.createAutoApprovedDocumentSource(ctx, actor, &source, drafts); err != nil {
 		return DocumentSource{}, err
 	}
 	return s.GetDocumentSource(ctx, actor, source.ID)
@@ -114,6 +114,13 @@ func (s *Service) UpdateDocumentSource(ctx context.Context, actor auth.CurrentUs
 	if len(updates) == 0 && drafts == nil {
 		return s.GetDocumentSource(ctx, actor, sourceID)
 	}
+	autoApproved := sourceAutoApproved(source)
+	if drafts != nil && len(drafts) > maxDocumentChunks {
+		return DocumentSource{}, httperror.BadRequest("This document is too long. Split it into smaller parts.")
+	}
+	if drafts != nil && autoApproved {
+		updates["status"] = DocumentStatusActive
+	}
 	updates["updated_at"] = s.now()
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if len(updates) > 0 {
@@ -122,11 +129,29 @@ func (s *Service) UpdateDocumentSource(ctx context.Context, actor auth.CurrentUs
 			}
 		}
 		if drafts != nil {
+			if autoApproved {
+				// Replacing the text replaces what the assistant knows: retire the
+				// old chunks' knowledge before the new chunks take over.
+				linkedIDs, err := linkedKnowledgeIDsForSource(tx, actor.OrganizationID, source.ID)
+				if err != nil {
+					return err
+				}
+				if _, err := archiveLinkedEntriesTx(tx, actor.OrganizationID, linkedIDs, s.now()); err != nil {
+					return err
+				}
+			}
 			if err := tx.Where("organization_id = ? AND document_source_id = ?", actor.OrganizationID, source.ID).Delete(&DocumentChunk{}).Error; err != nil {
 				return err
 			}
 			chunks := documentChunksFromDrafts(actor.OrganizationID, source.ID, drafts)
-			if len(chunks) > 0 {
+			if autoApproved {
+				if err := tx.Where("organization_id = ? AND id = ?", actor.OrganizationID, source.ID).First(&source).Error; err != nil {
+					return err
+				}
+				if err := s.autoApproveChunksTx(ctx, tx, actor, source, chunks); err != nil {
+					return err
+				}
+			} else if len(chunks) > 0 {
 				if err := tx.Create(&chunks).Error; err != nil {
 					return err
 				}
@@ -161,14 +186,17 @@ func (s *Service) ArchiveDocumentSource(ctx context.Context, actor auth.CurrentU
 			return err
 		}
 		archivedLinkedCount := 0
+		// Auto-approved documents own their knowledge entries, so archiving the
+		// document always retires them. Manually approved ones stay opt-in.
+		if sourceAutoApproved(source) {
+			options.ArchiveLinkedKnowledge = true
+		}
 		if options.ArchiveLinkedKnowledge && len(linkedIDs) > 0 {
-			result := tx.Model(&KnowledgeEntry{}).
-				Where("organization_id = ? AND id IN ? AND status <> ?", actor.OrganizationID, linkedIDs, "archived").
-				Updates(map[string]any{"status": "archived", "embedding_status": KnowledgeEmbeddingStatusDisabled, "embedding": nil, "embedding_error": "", "updated_at": now})
-			if result.Error != nil {
-				return result.Error
+			archived, err := archiveLinkedEntriesTx(tx, actor.OrganizationID, linkedIDs, now)
+			if err != nil {
+				return err
 			}
-			archivedLinkedCount = int(result.RowsAffected)
+			archivedLinkedCount = int(archived)
 		}
 		return auditTx(tx, actor.OrganizationID, actor.ID, "merchant_document_source", source.ID, "document_source_archived", documentSourceArchiveAuditMetadata(source, len(linkedIDs), archivedLinkedCount, options.ArchiveLinkedKnowledge))
 	})
@@ -209,6 +237,9 @@ func (s *Service) UpdateDocumentChunk(ctx context.Context, actor auth.CurrentUse
 	updates["updated_at"] = s.now()
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&chunk).Updates(updates).Error; err != nil {
+			return err
+		}
+		if err := s.syncChunkKnowledgeTx(ctx, tx, actor.OrganizationID, chunk, updates); err != nil {
 			return err
 		}
 		return auditTx(tx, actor.OrganizationID, actor.ID, "merchant_document_chunk", chunk.ID, "document_chunk_updated", jsonValue(map[string]any{"fields": sortedMapKeys(updates)}))
@@ -303,6 +334,9 @@ func (s *Service) ArchiveDocumentChunk(ctx context.Context, actor auth.CurrentUs
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&chunk).Updates(map[string]any{"status": DocumentChunkStatusArchived, "updated_at": s.now()}).Error; err != nil {
+			return err
+		}
+		if err := s.syncChunkKnowledgeTx(ctx, tx, actor.OrganizationID, chunk, map[string]any{"status": DocumentChunkStatusArchived}); err != nil {
 			return err
 		}
 		return auditTx(tx, actor.OrganizationID, actor.ID, "merchant_document_chunk", chunk.ID, "document_chunk_archived", "{}")
@@ -459,7 +493,7 @@ func knowledgeInputFromChunk(chunk DocumentChunk, source DocumentSource, actor a
 		Question:   strings.TrimSpace(input.Question),
 		Answer:     chunk.Content,
 		Keywords:   cleanKeywords(input.Keywords),
-		SourceType: "document_chunk",
+		SourceType: KnowledgeSourceDocumentChunk,
 		Status:     status,
 		Metadata:   metadata,
 	}
@@ -510,12 +544,39 @@ func chunkDocumentText(sourceTitle, rawText string, maxLength int) []documentChu
 		}
 		next := strings.TrimSpace(strings.Join(append(append([]string{}, buffer...), block), "\n\n"))
 		if buffer != nil && utf8.RuneCountInString(next) > maxLength {
+			// Carry the tail of the previous chunk into the next one (same
+			// section only) so a fact split across the boundary stays findable.
+			tail := documentChunkOverlap(strings.Join(buffer, "\n\n"), documentChunkOverlapLength)
 			flush()
+			if tail != "" && utf8.RuneCountInString(tail)+utf8.RuneCountInString(block)+2 <= maxLength {
+				buffer = append(buffer, tail)
+			}
 		}
 		buffer = append(buffer, block)
 	}
 	flush()
 	return chunks
+}
+
+// documentChunkOverlap returns roughly the last maxRunes characters of text,
+// starting at a sentence or word boundary, prefixed with an ellipsis.
+func documentChunkOverlap(text string, maxRunes int) string {
+	text = strings.TrimSpace(text)
+	runes := []rune(text)
+	if len(runes) <= maxRunes {
+		return ""
+	}
+	tail := string(runes[len(runes)-maxRunes:])
+	if idx := strings.IndexAny(tail, ".!?\n"); idx >= 0 && idx < len(tail)-20 {
+		tail = tail[idx+1:]
+	} else if idx := strings.IndexByte(tail, ' '); idx >= 0 {
+		tail = tail[idx+1:]
+	}
+	tail = strings.TrimSpace(tail)
+	if tail == "" {
+		return ""
+	}
+	return "… " + tail
 }
 
 func splitDocumentBlocks(rawText string) []string {
@@ -699,6 +760,9 @@ func (s *Service) attachLinkedKnowledgeCounts(ctx context.Context, organizationI
 	if len(sources) == 0 {
 		return nil
 	}
+	for idx := range sources {
+		sources[idx].AutoApproved = sourceAutoApproved(sources[idx])
+	}
 	sourceIDs := make([]uuid.UUID, 0, len(sources))
 	sourceIndex := map[uuid.UUID]int{}
 	for idx, source := range sources {
@@ -743,6 +807,14 @@ func (s *Service) attachLinkedKnowledgeCounts(ctx context.Context, organizationI
 		sources[idx].LinkedKnowledgeCount++
 		if entry.Status == core.StatusActive {
 			sources[idx].ActiveLinkedKnowledgeCount++
+			switch entry.EmbeddingStatus {
+			case KnowledgeEmbeddingStatusReady:
+				sources[idx].EmbeddingReadyCount++
+			case KnowledgeEmbeddingStatusPending:
+				sources[idx].EmbeddingPendingCount++
+			case KnowledgeEmbeddingStatusFailed:
+				sources[idx].EmbeddingFailedCount++
+			}
 		}
 	}
 	return nil

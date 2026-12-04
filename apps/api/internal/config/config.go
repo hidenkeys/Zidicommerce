@@ -92,6 +92,7 @@ type AIConfig struct {
 	EmbeddingsEnabled          bool
 	VectorSearchEnabled        bool
 	EmbeddingProvider          string
+	EmbeddingBaseURL           string
 	EmbeddingModel             string
 	EmbeddingDimensions        int
 	VectorSearchThreshold      float64
@@ -194,6 +195,7 @@ func Load() (Config, error) {
 			EmbeddingsEnabled:     boolEnv("AI_EMBEDDINGS_ENABLED", false),
 			VectorSearchEnabled:   boolEnv("AI_VECTOR_SEARCH_ENABLED", false),
 			EmbeddingProvider:     getenv("AI_EMBEDDING_PROVIDER", "disabled"),
+			EmbeddingBaseURL:      strings.TrimRight(getenv("AI_EMBEDDING_BASE_URL", getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")), "/"),
 			EmbeddingModel:        getenv("AI_EMBEDDING_MODEL", "text-embedding-3-small"),
 			EmbeddingDimensions:   intEnv("AI_EMBEDDING_DIMENSIONS", 1536),
 			VectorSearchThreshold: floatEnv("AI_VECTOR_SEARCH_THRESHOLD", 0.72),

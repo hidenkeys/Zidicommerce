@@ -13,7 +13,7 @@ import (
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/commerce/core"
 )
 
-func TestDocumentSourceCreatesDeterministicReviewChunks(t *testing.T) {
+func TestDocumentSourceCreatesDeterministicAutoApprovedChunks(t *testing.T) {
 	fx := newBotFixture(t)
 	input := DocumentSourceInput{
 		Title:      "Store policies",
@@ -29,14 +29,18 @@ Returns are accepted within 7 days with receipt proof.`,
 	if err != nil {
 		t.Fatal(err)
 	}
-	if source.Status != DocumentStatusReviewRequired {
-		t.Fatalf("expected review_required source, got %s", source.Status)
+	// Chunks are used by the assistant straight away.
+	if source.Status != DocumentStatusActive || !source.AutoApproved {
+		t.Fatalf("expected active auto-approved source, got %s (auto=%v)", source.Status, source.AutoApproved)
 	}
 	if len(source.Chunks) != 2 {
 		t.Fatalf("expected 2 chunks, got %+v", source.Chunks)
 	}
-	if source.Chunks[0].ChunkIndex != 0 || source.Chunks[0].Heading != "Delivery" || source.Chunks[0].Status != DocumentChunkStatusReviewRequired {
+	if source.Chunks[0].ChunkIndex != 0 || source.Chunks[0].Heading != "Delivery" || source.Chunks[0].Status != DocumentChunkStatusApproved || source.Chunks[0].KnowledgeEntryID == nil {
 		t.Fatalf("unexpected first chunk: %+v", source.Chunks[0])
+	}
+	if source.ActiveLinkedKnowledgeCount != 2 {
+		t.Fatalf("expected one active knowledge entry per chunk, got %+v", source)
 	}
 	if !strings.Contains(source.Chunks[1].Content, "7 days") {
 		t.Fatalf("expected return content in second chunk: %+v", source.Chunks[1])
@@ -182,7 +186,28 @@ func TestDocumentArchiveAndUpdateFreshness(t *testing.T) {
 	}
 }
 
-func TestDocumentSourceArchiveLinkedKnowledgeIsExplicit(t *testing.T) {
+// markLegacyManualSource turns a source back into one created before chunks
+// were auto-approved: chunks awaiting review, no linked knowledge.
+func markLegacyManualSource(t *testing.T, fx botFixture, sourceID uuid.UUID) {
+	t.Helper()
+	var linked []uuid.UUID
+	if err := fx.db.Model(&DocumentChunk{}).Where("document_source_id = ? AND knowledge_entry_id IS NOT NULL", sourceID).Pluck("knowledge_entry_id", &linked).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(linked) > 0 {
+		if err := fx.db.Where("id IN ?", linked).Delete(&KnowledgeEntry{}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := fx.db.Model(&DocumentChunk{}).Where("document_source_id = ?", sourceID).Updates(map[string]any{"status": DocumentChunkStatusReviewRequired, "knowledge_entry_id": nil}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.db.Model(&DocumentSource{}).Where("id = ?", sourceID).Updates(map[string]any{"status": DocumentStatusReviewRequired, "metadata": "{}"}).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDocumentSourceArchiveLinkedKnowledgeIsExplicitForLegacySources(t *testing.T) {
 	fx := newBotFixture(t)
 	source, err := fx.service.CreateDocumentSource(context.Background(), fx.actor, DocumentSourceInput{
 		Title:   "Returns policy",
@@ -191,6 +216,7 @@ func TestDocumentSourceArchiveLinkedKnowledgeIsExplicit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	markLegacyManualSource(t, fx, source.ID)
 	chunk, err := fx.service.ApproveDocumentChunk(context.Background(), fx.actor, source.Chunks[0].ID, DocumentChunkApprovalInput{
 		Kind:     KnowledgeKindReturns,
 		Category: "returns",
@@ -225,6 +251,7 @@ func TestDocumentSourceArchiveLinkedKnowledgeIsExplicit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	markLegacyManualSource(t, fx, source2.ID)
 	chunk2, err := fx.service.ApproveDocumentChunk(context.Background(), fx.actor, source2.Chunks[0].ID, DocumentChunkApprovalInput{
 		Kind:     KnowledgeKindWarranty,
 		Category: "warranty",

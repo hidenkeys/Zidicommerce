@@ -1,0 +1,26 @@
+# Self-hosted embeddings for merchant documents (nomic-embed-text, 768 dims).
+# The model is pulled at build time so the service starts ready, with no
+# download on boot. Do not mount a volume at /root/.ollama: it would hide the
+# baked model.
+FROM ollama/ollama:0.40.19
+
+ARG EMBEDDING_MODEL=nomic-embed-text
+
+RUN ollama serve >/tmp/ollama-build.log 2>&1 & \
+    server=$!; \
+    tries=0; \
+    until ollama list >/dev/null 2>&1; do \
+        tries=$((tries + 1)); \
+        if [ "$tries" -gt 60 ]; then cat /tmp/ollama-build.log; exit 1; fi; \
+        sleep 1; \
+    done; \
+    ollama pull "$EMBEDDING_MODEL" && ollama list; \
+    status=$?; \
+    kill "$server"; \
+    exit "$status"
+
+# Listen on all interfaces, IPv6 included, for Railway private networking.
+ENV OLLAMA_HOST=[::]:11434 \
+    OLLAMA_KEEP_ALIVE=24h
+
+EXPOSE 11434

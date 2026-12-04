@@ -188,6 +188,8 @@ func main() {
 	switch strings.ToLower(strings.TrimSpace(cfg.AI.EmbeddingProvider)) {
 	case "local_hash":
 		embeddingProvider = ai.NewHashEmbeddingProvider(cfg.AI.EmbeddingModel, cfg.AI.EmbeddingDimensions)
+	case "ollama":
+		embeddingProvider = ai.NewOllamaEmbeddingProvider(cfg.AI.EmbeddingBaseURL, cfg.AI.EmbeddingModel, cfg.AI.EmbeddingDimensions)
 	default:
 		embeddingsEnabled = false
 	}
@@ -217,6 +219,21 @@ func main() {
 	jobService.Register(jobs.JobTypeServiceDispatchTimeout, fieldService.ProcessDispatchTimeout)
 	if embeddingsEnabled {
 		jobService.Register(jobs.JobTypeKnowledgeEmbedding, aiService.ProcessKnowledgeEmbeddingJob)
+		jobService.Register(jobs.JobTypeKnowledgeEmbeddingBatch, aiService.ProcessKnowledgeEmbeddingBatchJob)
+		mode, reason := aiService.DetectVectorSearchMode(ctx)
+		log.Info("knowledge embeddings enabled", "provider", cfg.AI.EmbeddingProvider, "model", cfg.AI.EmbeddingModel, "dimensions", cfg.AI.EmbeddingDimensions, "vector_search", cfg.AI.VectorSearchEnabled, "vector_mode", mode, "reason", reason)
+		if pinger, ok := embeddingProvider.(interface{ Ping(context.Context) error }); ok {
+			go func() {
+				pingCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+				defer cancel()
+				if err := pinger.Ping(pingCtx); err != nil {
+					log.Warn("embedding provider is not reachable yet; knowledge stays pending until it is", "error", err)
+					return
+				}
+				log.Info("embedding provider reachable", "provider", cfg.AI.EmbeddingProvider)
+			}()
+		}
+		aiService.StartKnowledgeEmbeddingBackfill(ctx, 10*time.Minute, log.Info)
 	}
 	jobService.Start(ctx, 2*time.Second, 25)
 

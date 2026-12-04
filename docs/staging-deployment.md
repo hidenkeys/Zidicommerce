@@ -35,6 +35,30 @@ The database is dedicated to this project. The API uses a staging-only JWT secre
 
 Provider errors must not prevent database-backed commerce behavior or deterministic AI fallbacks. Changing provider mode requires a deliberate staging configuration change and another smoke run.
 
+## Document embeddings (Ollama)
+
+Merchant documents are embedded by a self-hosted Ollama service running `nomic-embed-text`. To enable it on staging:
+
+1. Create a service `zidicommerce-staging-ollama` from `Dockerfile.ollama`. Give it private networking only (no public domain) and about 1 GB of memory. The model is baked into the image at build time, so do not attach a volume at `/root/.ollama`; it would hide the model.
+2. Deploy it and wait until it is running.
+3. Set these API variables, then redeploy the API:
+
+   | Variable | Value |
+   |---|---|
+   | `AI_EMBEDDINGS_ENABLED` | `true` |
+   | `AI_VECTOR_SEARCH_ENABLED` | `true` |
+   | `AI_EMBEDDING_PROVIDER` | `ollama` |
+   | `AI_EMBEDDING_MODEL` | `nomic-embed-text` |
+   | `AI_EMBEDDING_DIMENSIONS` | `768` |
+   | `AI_EMBEDDING_BASE_URL` | `http://zidicommerce-staging-ollama.railway.internal:11434` |
+   | `AI_VECTOR_SEARCH_THRESHOLD` | `0.55` |
+
+4. In the API startup log, confirm `knowledge embeddings enabled` and `embedding provider reachable`, and note the `vector_mode`:
+   - `sql`: pgvector is installed and the column is `vector(768)`.
+   - `memory`: the database has no pgvector; similarity is computed in the API. This works, but is slower for very large knowledge bases. Moving the database to a pgvector image is a separate, deliberate change.
+
+The API's backfill embeds existing active knowledge within a few minutes of startup. If Ollama is down, answers fall back to lexical matching and documents stay "Indexing" until it returns.
+
 ## Database and seed policy
 
 The API applied all repository migrations to a fresh PostgreSQL database during startup. The initial tenant was created through the public registration and onboarding APIs, not by importing an old database.

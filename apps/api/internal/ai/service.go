@@ -32,7 +32,10 @@ type Service struct {
 	maxToolCalls      int
 	embeddingProvider EmbeddingProvider
 	embeddingOptions  EmbeddingOptions
-	now               func() time.Time
+	// vectorMode is "sql" (pgvector), "memory" (cosine in Go) or "" to pick by
+	// dialect. DetectVectorSearchMode sets it at startup.
+	vectorMode string
+	now        func() time.Time
 }
 
 func NewService(db *gorm.DB, commerce *core.Service, chatProvider provider.ChatProvider, maxToolCalls int) *Service {

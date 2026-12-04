@@ -182,10 +182,11 @@ type KnowledgeEntryInput struct {
 }
 
 type KnowledgeEntryFilter struct {
-	Kind     string
-	Category string
-	Status   string
-	Search   string
+	Kind              string
+	Category          string
+	Status            string
+	Search            string
+	ExcludeSourceType string
 }
 
 type DocumentSourceInput struct {
@@ -224,6 +225,14 @@ type DocumentChunkApprovalInput struct {
 	Keywords []string `json:"keywords"`
 	Status   string   `json:"status"`
 	Metadata string   `json:"metadata"`
+}
+
+// DocumentUploadInput is a file a merchant uploaded; Data is the raw bytes.
+type DocumentUploadInput struct {
+	Title       string
+	SourceLabel string
+	Filename    string
+	Data        []byte
 }
 
 type DocumentSourceArchiveOptions struct {
