@@ -1,3 +1,5 @@
 .z-google-sign-in { display: grid; gap: 16px; min-width: 0; }
 .z-google-sign-in__divider { display: flex; align-items: center; gap: 12px; color: var(--z-muted); font-size: .875rem; }
 .z-google-sign-in__divider::before, .z-google-sign-in__divider::after { content: ""; flex: 1; border-top: 1px solid var(--z-line); }
+/* In dark mode the page's color-scheme makes Google's button iframe paint an opaque white backdrop; keep it transparent. */
+.z-google-sign-in iframe { color-scheme: light; }
