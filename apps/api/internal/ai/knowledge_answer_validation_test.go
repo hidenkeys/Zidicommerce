@@ -26,6 +26,9 @@ func TestValidateKnowledgeAnswerAgainstHandbook(t *testing.T) {
 		{"How long is delivery?", "Delivery takes 20 minutes.", false},
 		{"Do you deliver to Ikeja?", "Yes, we deliver to Ikeja.", true},
 		{"Do you have a loyalty card?", "Yes, every tenth meal is free with our loyalty card.", false},
+		{"I want 60 plates for Saturday, what do I need to do?", "For an order of 60 plates on Saturday, please place it at least 24 hours in advance (by Friday) and pay a 50 % deposit.", true},
+		{"I want 60 plates for Saturday, what do I need to do?", "Orders above 50 plates need 24 hours notice, so for 60 plates on Saturday please let us know by Friday and pay half upfront.", true},
+		{"I want 60 plates for Saturday, what do I need to do?", "For 60 plates you need 48 hours notice and full payment.", false},
 	}
 	for _, c := range cases {
 		g := GroundingContext{Intent: IntentFAQ, Knowledge: []GroundedKnowledge{groundedKnowledgeEntry(e, 0.6, "answer")}}

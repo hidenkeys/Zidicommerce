@@ -834,6 +834,16 @@ func validateKnowledgeAnswer(answer string, g GroundingContext, result Validatio
 
 var weekdays = []string{"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"}
 
+func weekdayIndex(token string) int {
+	token = strings.TrimSuffix(token, "s")
+	for i, day := range weekdays {
+		if token == day {
+			return i
+		}
+	}
+	return -1
+}
+
 // expandWeekdayRanges appends every day inside ranges such as "Monday to
 // Saturday" or "Mon - Fri", so "we close at 9pm on Friday" is supported.
 func expandWeekdayRanges(text string) string {
@@ -868,12 +878,24 @@ func expandWeekdayRanges(text string) string {
 
 func knowledgeAnswerSupport(normalizedAnswer, normalizedEvidence string) float64 {
 	evidence := tokenSetAI(normalizedEvidence)
+	evidenceHasDay := false
+	for day := range evidence {
+		if weekdayIndex(day) >= 0 {
+			evidenceHasDay = true
+			break
+		}
+	}
 	meaningful, supported := 0, 0
 	for token := range tokenSetAI(normalizedAnswer) {
 		if len(token) < 3 || commonFAQToken(token) || knowledgeFillerToken(token) {
 			continue
 		}
 		meaningful++
+		if evidenceHasDay && weekdayIndex(token) >= 0 {
+			// Days worked out from the question, e.g. "order by Friday" for a Saturday event.
+			supported++
+			continue
+		}
 		if _, ok := evidence[token]; ok {
 			supported++
 			continue
@@ -893,7 +915,8 @@ func knowledgeAnswerSupport(normalizedAnswer, normalizedEvidence string) float64
 
 func knowledgeFillerToken(token string) bool {
 	switch token {
-	case "yes", "not", "can", "will", "please", "just", "also", "then", "need", "needs", "have", "has", "let", "know", "would", "should", "may", "must", "any", "all", "only", "here", "there", "what", "when", "how", "which", "them", "their", "its", "it's", "we're", "don't", "can't", "isn't", "usually", "typically", "currently", "simply", "sure", "happy", "help":
+	case "yes", "not", "can", "will", "please", "just", "also", "then", "need", "needs", "have", "has", "let", "know", "would", "should", "may", "must", "any", "all", "only", "here", "there", "what", "when", "how", "which", "them", "their", "its", "it's", "we're", "don't", "can't", "isn't", "usually", "typically", "currently", "simply", "sure", "happy", "help",
+		"place", "placing", "least", "advance", "ahead", "prior", "before", "upfront", "half", "pay", "give", "make", "your", "you":
 		return true
 	}
 	return false
