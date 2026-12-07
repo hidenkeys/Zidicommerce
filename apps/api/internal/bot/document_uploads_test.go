@@ -211,3 +211,24 @@ func TestDocumentUploadHTTPContract(t *testing.T) {
 	request("/document-sources/upload", DocumentUploadInput{Files: []DocumentUploadFile{uploadFile("test.txt", []byte("Text"))}}, 403)
 	request("/document-sources/"+result.Data[0].ID.String()+"/approve-all", map[string]any{}, 403)
 }
+
+func TestPDFTextKeepsLinesAndWordsApart(t *testing.T) {
+	// Two lines, and a second line drawn as two separate runs.
+	raw := documentPDF("Terms and Conditions) Tj 0 -14 Td (Orders are) Tj 60 0 Td (confirmed after payment.")
+	text, err := pdfText(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "Terms and Conditions\n") || !strings.Contains(text, "Orders are confirmed") {
+		t.Fatalf("unexpected PDF text %q", text)
+	}
+}
+
+func TestInferKnowledgeKindRecognisesFAQs(t *testing.T) {
+	if got := inferKnowledgeKindFromDocument("FAQ Do you deliver to Ikeja? Yes."); got != KnowledgeKindFAQ {
+		t.Fatalf("got %s", got)
+	}
+	if got := inferKnowledgeKindFromDocument("Delivery takes two days."); got != KnowledgeKindDelivery {
+		t.Fatalf("got %s", got)
+	}
+}

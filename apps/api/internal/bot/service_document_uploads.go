@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
-	"io"
 	"path"
 	"strings"
 	"unicode/utf8"
@@ -123,18 +122,44 @@ func pdfText(raw []byte) (text string, err error) {
 	if err != nil {
 		return "", err
 	}
-	stream, err := reader.GetPlainText()
-	if err != nil {
-		return "", err
+	var out strings.Builder
+	for i := 1; i <= reader.NumPage(); i++ {
+		page := reader.Page(i)
+		if page.V.IsNull() {
+			continue
+		}
+		out.WriteString(pdfPageText(page.Content().Text))
+		if out.Len() > 20*1024*1024 {
+			return "", fmt.Errorf("PDF text exceeds limit")
+		}
+		out.WriteByte('\n')
 	}
-	out, err := io.ReadAll(io.LimitReader(stream, 20*1024*1024+1))
-	if err != nil {
-		return "", err
+	return out.String(), nil
+}
+
+// pdfPageText rebuilds lines and word gaps from glyph positions: a new line
+// when the baseline moves, a space when the next glyph is visibly apart.
+func pdfPageText(texts []pdf.Text) string {
+	var b strings.Builder
+	for i, t := range texts {
+		if i > 0 {
+			prev := texts[i-1]
+			size := prev.FontSize
+			if size <= 0 {
+				size = 10
+			}
+			dy := t.Y - prev.Y
+			dx := t.X - (prev.X + prev.W)
+			switch {
+			case dy > size*0.5 || dy < -size*0.5:
+				b.WriteByte('\n')
+			case (dx > size*0.15 || dx < -size*0.15) && !strings.HasSuffix(prev.S, " ") && !strings.HasPrefix(t.S, " "):
+				b.WriteByte(' ')
+			}
+		}
+		b.WriteString(t.S)
 	}
-	if len(out) > 20*1024*1024 {
-		return "", fmt.Errorf("PDF text exceeds limit")
-	}
-	return string(out), nil
+	return strings.TrimSpace(b.String()) + "\n"
 }
 
 func (s *Service) ApproveAllDocumentChunks(ctx context.Context, actor auth.CurrentUser, sourceID uuid.UUID) (DocumentSource, error) {

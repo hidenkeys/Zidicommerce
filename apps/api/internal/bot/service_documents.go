@@ -676,6 +676,8 @@ func validDocumentChunkStatus(status string) bool {
 func inferKnowledgeKindFromDocument(text string) string {
 	normalized := normalizeSearchText(text)
 	switch {
+	case strings.Contains(normalized, "faq") || strings.Contains(normalized, "frequently asked") || strings.Contains(text, "?"):
+		return KnowledgeKindFAQ
 	case strings.Contains(normalized, "deliver") || strings.Contains(normalized, "shipping"):
 		return KnowledgeKindDelivery
 	case strings.Contains(normalized, "return") || strings.Contains(normalized, "refund") || strings.Contains(normalized, "exchange"):
