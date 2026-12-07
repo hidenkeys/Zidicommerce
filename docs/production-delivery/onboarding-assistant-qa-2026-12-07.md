@@ -93,3 +93,14 @@ Other follow-ups:
 - The timezone field should be a dropdown.
 - Zidi still writes "/stores page" as raw text in replies.
 - My earlier finding that the store and sign-up form fields had no accessible labels was wrong. Both are labelled.
+
+## Business knowledge, team management and role guards (commits 22165da, 945d9f4, staging)
+
+Verified on staging with a new workspace:
+- Changing your own role or status, or removing yourself, returns 403. The owner can't be changed or removed. The last active administrator can't be demoted or removed (unit-tested).
+- Full names are unique among a workspace's members and pending invitations (409). Invite emails are validated (400). Emails were already unique per account.
+- Business knowledge: typed text saved straight to active knowledge; a PDF and a Markdown file uploaded together and saved; `.exe` and a PDF with no text are rejected with clear messages; "Approve all" activates a document under review.
+- Zidi: lists the team; refuses to change your own role or remove the owner; drafts and applies an invitation (email sent); drafts knowledge from typed text and from an attached PDF and saves it on Apply; a duplicate-name invitation fails on Apply with the 409 message.
+- Bug found during this run: the database rejected the new proposal kinds ("Invalid field value"). Fixed with migration `000039`.
+
+Not verified: removing or changing another real member on staging (needs an accepted invitation; covered by unit tests), and the new Knowledge and Team screens in a browser. Zidi once asked again for a name it had been given.
