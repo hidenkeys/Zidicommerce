@@ -915,6 +915,9 @@ func (s *Service) ListKnowledgeEntries(ctx context.Context, actor auth.CurrentUs
 	if category := strings.ToLower(strings.TrimSpace(filter.Category)); category != "" {
 		query = query.Where("category = ?", category)
 	}
+	if excluded := strings.ToLower(strings.TrimSpace(filter.ExcludeSourceType)); excluded != "" {
+		query = query.Where("source_type <> ?", excluded)
+	}
 	if search := normalizeSearchText(filter.Search); search != "" {
 		pattern := "%" + search + "%"
 		query = query.Where(
@@ -2078,6 +2081,41 @@ func (s *Service) enqueueKnowledgeEmbeddingTx(ctx context.Context, tx *gorm.DB, 
 		UpdatedAt:      now,
 	}
 	return tx.WithContext(ctx).Create(&job).Error
+}
+
+// EnqueueKnowledgeEmbeddingBatchTx queues the per-organization batch job that
+// embeds every pending entry of that organization. At most one batch job per
+// organization waits in the queue; a running job re-enqueues itself while work
+// remains, so this is safe to call after every change.
+func EnqueueKnowledgeEmbeddingBatchTx(ctx context.Context, tx *gorm.DB, organizationID uuid.UUID, now time.Time) error {
+	var waiting int64
+	err := tx.WithContext(ctx).Model(&jobs.Job{}).
+		Where("job_type = ? AND correlation_id = ? AND status IN ?", jobs.JobTypeKnowledgeEmbeddingBatch, organizationID.String(), []string{jobs.StatusQueued, jobs.StatusRetryPending}).
+		Count(&waiting).Error
+	if err != nil || waiting > 0 {
+		return err
+	}
+	job := jobs.Job{
+		ID:             uuid.New(),
+		OrganizationID: &organizationID,
+		JobType:        jobs.JobTypeKnowledgeEmbeddingBatch,
+		Status:         jobs.StatusQueued,
+		Payload:        jsonValue(map[string]any{"organization_id": organizationID.String()}),
+		IdempotencyKey: "knowledge-embedding-batch:" + organizationID.String() + ":" + uuid.NewString(),
+		CorrelationID:  organizationID.String(),
+		MaxAttempts:    5,
+		AvailableAt:    now,
+		CreatedAt:      now,
+		UpdatedAt:      now,
+	}
+	return tx.WithContext(ctx).Create(&job).Error
+}
+
+func (s *Service) enqueueKnowledgeEmbeddingBatchTx(ctx context.Context, tx *gorm.DB, organizationID uuid.UUID) error {
+	if !s.embeddingsEnabled || s.jobs == nil {
+		return nil
+	}
+	return EnqueueKnowledgeEmbeddingBatchTx(ctx, tx, organizationID, s.now())
 }
 
 func KnowledgeEmbeddingSourceText(entry KnowledgeEntry) string {

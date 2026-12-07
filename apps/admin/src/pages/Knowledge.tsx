@@ -1,9 +1,11 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, DragEvent, FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { apiDelete, apiGet, apiPatch, apiPost } from "../api/client";
+import { FileUp } from "lucide-react";
+import { apiDelete, apiGet, apiPatch, apiPost, apiUpload } from "../api/client";
 import { useAuth } from "../auth";
 import { Badge, Card, ConfirmButton, Drawer, EmptyState, FilterBar, Flash, FormGrid, LoadingState, Metric, Page, Tabs } from "../components/ui";
 import { humanStatus, parseJSON, type Row } from "../lib/format";
+import "./knowledge.css";
 
 type FAQ = Row & { id: string; question: string; answer: string; keywords?: string; status: string };
 
@@ -42,11 +44,16 @@ type DocumentSource = Row & {
   status: string;
   source_label?: string;
   mime_type?: string;
+  original_filename?: string;
   raw_text?: string;
   error_message?: string;
   chunks?: DocumentChunk[];
   linked_knowledge_count?: number;
   active_linked_knowledge_count?: number;
+  embedding_ready_count?: number;
+  embedding_pending_count?: number;
+  embedding_failed_count?: number;
+  auto_approved?: boolean;
 };
 
 type KnowledgeForm = {
@@ -91,6 +98,9 @@ const knowledgeKinds = [
 ] as const;
 
 const statuses = ["active", "draft", "archived"] as const;
+const uploadExtensions = [".pdf", ".docx", ".txt", ".md"];
+const maxUploadBytes = 10 * 1024 * 1024;
+const indexPollMs = 3000;
 const documentStatuses = ["review_required", "approved", "archived", "failed", "draft", "active", "processing", "extracted"] as const;
 
 const blankForm: KnowledgeForm = {
@@ -145,6 +155,10 @@ export function KnowledgePage() {
   const [flash, setFlash] = useState("");
   const [view, setView] = useState("entries");
   const [loading, setLoading] = useState(true);
+  const [documentMode, setDocumentMode] = useState("upload");
+  const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   const categories = useMemo(() => {
     const values = new Set(entries.map((entry) => entry.category).filter(Boolean));
@@ -158,6 +172,8 @@ export function KnowledgePage() {
       if (filters.category) params.set("category", filters.category);
       if (filters.status) params.set("status", filters.status);
       if (filters.search) params.set("search", filters.search);
+      // Document sections are managed under their document, not here.
+      params.set("exclude_source_type", "document_chunk");
       const suffix = params.toString() ? `?${params.toString()}` : "";
       const docParams = new URLSearchParams();
       if (documentFilters.status) docParams.set("status", documentFilters.status);
@@ -184,6 +200,36 @@ export function KnowledgePage() {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters.kind, filters.category, filters.status, documentFilters.status, documentFilters.source_type]);
+
+  const indexing = documentSources.some((source) => source.status !== "archived" && (source.embedding_pending_count ?? 0) > 0);
+
+  // While documents are being indexed, refresh their progress every few seconds.
+  useEffect(() => {
+    if (!indexing) return;
+    const timer = window.setTimeout(() => {
+      void refreshDocuments();
+    }, indexPollMs);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [indexing, documentSources]);
+
+  async function refreshDocuments() {
+    try {
+      const docParams = new URLSearchParams();
+      if (documentFilters.status) docParams.set("status", documentFilters.status);
+      if (documentFilters.source_type) docParams.set("source_type", documentFilters.source_type);
+      if (documentFilters.search) docParams.set("search", documentFilters.search);
+      const docSuffix = docParams.toString() ? `?${docParams.toString()}` : "";
+      const response = await apiGet<DocumentSource[]>(`/document-sources${docSuffix}`);
+      setDocumentSources(response.data);
+      if (selectedSource) {
+        const latest = response.data.find((source) => source.id === selectedSource.id);
+        if (latest) setSelectedSource((current) => current ? { ...current, ...latest, chunks: current.chunks } : current);
+      }
+    } catch {
+      // Progress refresh is best effort; the next user action reloads everything.
+    }
+  }
 
   async function loadDocumentSource(id: string) {
     const response = await apiGet<DocumentSource>(`/document-sources/${id}`);
@@ -257,18 +303,79 @@ export function KnowledgePage() {
 
   async function createDocumentSource(event: FormEvent) {
     event.preventDefault();
-    const response = await apiPost<DocumentSource>("/document-sources", documentForm);
-    setDocumentForm(blankDocumentForm);
-    setSelectedSource(response.data);
-    setFlash("Document extracted into reviewable chunks.");
-    await load();
+    setMessage("");
+    try {
+      const response = await apiPost<DocumentSource>("/document-sources", documentForm);
+      setDocumentForm(blankDocumentForm);
+      await loadDocumentSource(response.data.id);
+      setFlash(`“${response.data.title}” added. Your assistant can use it as soon as it is indexed.`);
+      await load();
+    } catch (error) {
+      setFlash("");
+      setMessage(error instanceof Error ? error.message : "Could not add this document");
+    }
+  }
+
+  async function uploadDocument(file: File) {
+    setMessage("");
+    setFlash("");
+    const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+    if (!uploadExtensions.includes(extension)) {
+      setMessage("Upload a PDF, Word (.docx), text (.txt) or Markdown (.md) file.");
+      return;
+    }
+    if (file.size > maxUploadBytes) {
+      setMessage(`Files can be up to 10 MB. “${file.name}” is ${(file.size / (1024 * 1024)).toFixed(1)} MB.`);
+      return;
+    }
+    const form = new FormData();
+    form.append("file", file);
+    setUploading(true);
+    try {
+      const response = await apiUpload<DocumentSource>("/document-sources/upload", form);
+      await loadDocumentSource(response.data.id);
+      setFlash(`“${response.data.title}” uploaded. Your assistant can use it as soon as it is indexed.`);
+      await load();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not upload this file");
+    } finally {
+      setUploading(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  }
+
+  function onFileChosen(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (file) void uploadDocument(file);
+  }
+
+  function onFileDropped(event: DragEvent<HTMLElement>) {
+    event.preventDefault();
+    setDragging(false);
+    const file = event.dataTransfer.files?.[0];
+    if (file && !uploading) void uploadDocument(file);
+  }
+
+  async function reindexDocumentSource(source: DocumentSource) {
+    setMessage("");
+    try {
+      await apiPost<DocumentSource>(`/document-sources/${source.id}/reindex`, {});
+      setFlash(`Indexing “${source.title}” again.`);
+      await refreshDocuments();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not retry indexing");
+    }
   }
 
   async function archiveDocumentSource(source: DocumentSource, archiveLinkedKnowledge = false) {
     const suffix = archiveLinkedKnowledge ? "?archive_linked_knowledge=true" : "";
     const response = await apiDelete<DocumentSource>(`/document-sources/${source.id}${suffix}`);
     setSelectedSource(response.data);
-    setFlash(archiveLinkedKnowledge ? "Document source and linked active knowledge archived." : "Document source archived. Linked active knowledge remains available to AI.");
+    if (source.auto_approved) {
+      setFlash(`“${source.title}” archived. Your assistant no longer uses it.`);
+    } else {
+      setFlash(archiveLinkedKnowledge ? "Document source and linked active knowledge archived." : "Document source archived. Linked active knowledge remains available to AI.");
+    }
     await load();
   }
 
@@ -281,14 +388,14 @@ export function KnowledgePage() {
     await apiPatch<DocumentChunk>(`/document-chunks/${chunk.id}`, chunkForm);
     setEditingChunkID("");
     setChunkForm(blankChunkForm);
-    setFlash("Document chunk updated.");
-    await loadDocumentSource(chunk.document_source_id);
+    setFlash(selectedSource?.auto_approved ? "Section updated. Your assistant uses the new text once it is indexed." : "Document chunk updated.");
+    await Promise.all([loadDocumentSource(chunk.document_source_id), refreshDocuments()]);
   }
 
   async function archiveChunk(chunk: DocumentChunk) {
     await apiDelete<DocumentChunk>(`/document-chunks/${chunk.id}`);
-    setFlash("Document chunk archived.");
-    await loadDocumentSource(chunk.document_source_id);
+    setFlash(selectedSource?.auto_approved ? "Section archived. Your assistant no longer uses it." : "Document chunk archived.");
+    await Promise.all([loadDocumentSource(chunk.document_source_id), refreshDocuments()]);
   }
 
   async function approveChunk(chunk: DocumentChunk) {
@@ -306,6 +413,9 @@ export function KnowledgePage() {
   const activeCount = entries.filter((entry) => entry.status === "active").length;
   const draftCount = entries.filter((entry) => entry.status === "draft").length;
   const archivedCount = entries.filter((entry) => entry.status === "archived").length;
+  const documentSectionsInUse = documentSources
+    .filter((source) => source.status !== "archived")
+    .reduce((total, source) => total + (source.active_linked_knowledge_count ?? 0), 0);
   const reviewChunkCount = selectedSource?.chunks?.filter((chunk) => chunk.status === "review_required").length ?? 0;
 
   if (loading) {
@@ -334,10 +444,10 @@ export function KnowledgePage() {
       />
 
       <div className="metrics overview-summary">
-        <Metric label="Active" value={activeCount} hint="Available to the assistant" />
+        <Metric label="Active" value={activeCount} hint="Entries available to the assistant" />
         <Metric label="Draft" value={draftCount} hint="Waiting for review" />
         <Metric label="Archived" value={archivedCount} hint="Excluded from answers" />
-        <Metric label="Documents" value={documentSources.filter(source => source.status !== "archived").length} hint="Source material" />
+        <Metric label="Documents" value={documentSources.filter(source => source.status !== "archived").length} hint={documentSectionsInUse > 0 ? `${sectionCount(documentSectionsInUse)} in use` : "Source material"} />
       </div>
 
       {view === "entries" ? <>
@@ -440,39 +550,59 @@ export function KnowledgePage() {
 
       {view === "documents" ? <>
       <Card>
-        <h3>Document ingestion</h3>
-        <p className="muted">Pasted or manual documents are extracted into chunks for review. Chunks are not used by AI until approved into active structured knowledge.</p>
+        <h3>Documents</h3>
+        <p className="muted">Upload menus, price lists and policies. Your assistant uses them right away. Edit or archive anything that's wrong.</p>
         {canManageKnowledge ? (
-          <form onSubmit={createDocumentSource} className="form-grid" style={{ marginTop: 12 }}>
-            <label>
-              Source type
-              <select value={documentForm.source_type} onChange={(event) => setDocumentForm({ ...documentForm, source_type: event.target.value })}>
-                <option value="pasted_text">Pasted text</option>
-                <option value="manual">Manual</option>
-              </select>
-            </label>
-            <label>
-              Source label
-              <input value={documentForm.source_label} onChange={(event) => setDocumentForm({ ...documentForm, source_label: event.target.value })} placeholder="Staff handbook, returns PDF copy" />
-            </label>
-            <label className="full">
-              Title
-              <input value={documentForm.title} onChange={(event) => setDocumentForm({ ...documentForm, title: event.target.value })} placeholder="Delivery and returns policy" required />
-            </label>
-            <label className="full">
-              Text
-              <textarea value={documentForm.raw_text} onChange={(event) => setDocumentForm({ ...documentForm, raw_text: event.target.value })} placeholder="# Delivery&#10;Lagos delivery takes 24 to 48 hours." required />
-            </label>
-            <div className="full filter-bar">
-              <button type="submit">Extract chunks</button>
-            </div>
-          </form>
+          <div className="doc-add">
+            <Tabs
+              value={documentMode}
+              onChange={setDocumentMode}
+              label="Add a document"
+              items={[
+                { value: "upload", label: "Upload a file" },
+                { value: "paste", label: "Paste text" },
+              ]}
+            />
+            {documentMode === "upload" ? (
+              <label
+                className={`doc-dropzone${dragging ? " is-dragging" : ""}${uploading ? " is-busy" : ""}`}
+                onDragOver={(event) => { event.preventDefault(); if (!uploading) setDragging(true); }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={onFileDropped}
+                aria-busy={uploading}
+              >
+                <input ref={fileInput} type="file" className="sr-only" accept={uploadExtensions.join(",")} onChange={onFileChosen} disabled={uploading} />
+                <FileUp size={22} aria-hidden="true" />
+                <strong>{uploading ? "Reading your document…" : "Drop a file here, or choose one"}</strong>
+                <span className="muted">PDF, Word (.docx), text or Markdown. Up to 10 MB.</span>
+              </label>
+            ) : (
+              <form onSubmit={createDocumentSource} className="form-grid">
+                <label>
+                  Title
+                  <input value={documentForm.title} onChange={(event) => setDocumentForm({ ...documentForm, title: event.target.value })} placeholder="Delivery and returns policy" required />
+                </label>
+                <label>
+                  Label (optional)
+                  <input value={documentForm.source_label} onChange={(event) => setDocumentForm({ ...documentForm, source_label: event.target.value })} placeholder="Staff handbook" />
+                </label>
+                <label className="full">
+                  Text
+                  <textarea value={documentForm.raw_text} onChange={(event) => setDocumentForm({ ...documentForm, raw_text: event.target.value })} placeholder="# Delivery&#10;Lagos delivery takes 24 to 48 hours." required />
+                </label>
+                <div className="full filter-bar">
+                  <button type="submit">Add document</button>
+                </div>
+              </form>
+            )}
+          </div>
         ) : null}
 
         <FilterBar>
           <input value={documentFilters.search} onChange={(event) => setDocumentFilters({ ...documentFilters, search: event.target.value })} placeholder="Search document title or label" />
           <select value={documentFilters.source_type} onChange={(event) => setDocumentFilters({ ...documentFilters, source_type: event.target.value })}>
             <option value="">All sources</option>
+            <option value="upload">Uploaded file</option>
             <option value="pasted_text">Pasted text</option>
             <option value="manual">Manual</option>
           </select>
@@ -484,22 +614,28 @@ export function KnowledgePage() {
         </FilterBar>
 
         {documentSources.length === 0 ? (
-          <EmptyState title="No document sources yet" body="Paste a policy, FAQ, warranty note, or business information document to extract reviewable chunks." />
+          <EmptyState title="No documents yet" body="Upload a menu, price list or policy, and your assistant will answer customers from it." />
         ) : documentSources.map((source) => (
           <div key={source.id} className={`setup-item ${source.status === "active" || source.status === "review_required" ? "complete" : ""}`} style={{ marginBottom: 8 }}>
             <span>
               <strong>{source.title}</strong>
-              <em>{source.source_label || humanStatus(source.source_type)}</em>
+              <em>{[source.original_filename, source.source_label].filter(Boolean).join(" · ") || humanStatus(source.source_type)}</em>
               <span className="filter-bar" style={{ marginTop: 8 }}>
-                <Badge tone={source.status === "archived" ? "neutral" : source.status === "failed" ? "danger" : "warning"}>{humanStatus(source.status)}</Badge>
-                <Badge tone="info">{humanStatus(source.source_type)}</Badge>
-                {(source.linked_knowledge_count ?? 0) > 0 ? <Badge tone="info">{source.linked_knowledge_count} linked knowledge</Badge> : null}
-                {(source.active_linked_knowledge_count ?? 0) > 0 ? <Badge tone="success">{source.active_linked_knowledge_count} active</Badge> : null}
+                {source.auto_approved ? <IndexBadge source={source} /> : <Badge tone={source.status === "archived" ? "neutral" : source.status === "failed" ? "danger" : "warning"}>{humanStatus(source.status)}</Badge>}
+                {source.auto_approved && source.status !== "archived" && (source.active_linked_knowledge_count ?? 0) > 0 ? <Badge>{sectionCount(source.active_linked_knowledge_count ?? 0)}</Badge> : null}
+                {!source.auto_approved && (source.linked_knowledge_count ?? 0) > 0 ? <Badge tone="info">{source.linked_knowledge_count} linked knowledge</Badge> : null}
+                {!source.auto_approved && (source.active_linked_knowledge_count ?? 0) > 0 ? <Badge tone="success">{source.active_linked_knowledge_count} active</Badge> : null}
               </span>
             </span>
             <span className="filter-bar">
-              <button type="button" className="ghost" onClick={() => void loadDocumentSource(source.id)}>View chunks</button>
-              {canManageKnowledge && source.status !== "archived" ? (
+              <button type="button" className="ghost" onClick={() => void loadDocumentSource(source.id)}>{source.auto_approved ? "View sections" : "View chunks"}</button>
+              {canManageKnowledge && source.status !== "archived" && (source.embedding_failed_count ?? 0) > 0 ? (
+                <button type="button" onClick={() => void reindexDocumentSource(source)}>Retry indexing</button>
+              ) : null}
+              {canManageKnowledge && source.status !== "archived" && source.auto_approved ? (
+                <ConfirmButton label="Archive" confirm="Archive this document? Your assistant stops using it right away." onConfirm={() => void archiveDocumentSource(source, false)} tone="danger" />
+              ) : null}
+              {canManageKnowledge && source.status !== "archived" && !source.auto_approved ? (
                 <>
                   <ConfirmButton label="Archive source" confirm="Archive this document source and its chunks? Linked active knowledge will remain available to AI." onConfirm={() => void archiveDocumentSource(source, false)} tone="danger" />
                   {(source.active_linked_knowledge_count ?? 0) > 0 ? (
@@ -515,17 +651,23 @@ export function KnowledgePage() {
       {selectedSource ? (
         <Card>
           <h3>{selectedSource.title}</h3>
-          <p className="muted">
-            {reviewChunkCount} chunks require review. {selectedSource.linked_knowledge_count ?? 0} knowledge entries are linked to this source, including {selectedSource.active_linked_knowledge_count ?? 0} active entries.
-          </p>
-          <p className="muted">Approved chunks create active structured knowledge. Archiving only the source does not remove approved facts from AI grounding unless linked knowledge is archived deliberately.</p>
+          {selectedSource.auto_approved ? (
+            <p className="muted">Your assistant uses these sections right away. Edit or archive anything that's wrong.</p>
+          ) : (
+            <>
+              <p className="muted">
+                {reviewChunkCount} chunks require review. {selectedSource.linked_knowledge_count ?? 0} knowledge entries are linked to this source, including {selectedSource.active_linked_knowledge_count ?? 0} active entries.
+              </p>
+              <p className="muted">Approved chunks create active structured knowledge. Archiving only the source does not remove approved facts from AI grounding unless linked knowledge is archived deliberately.</p>
+            </>
+          )}
           {selectedSource.chunks?.length ? selectedSource.chunks.map((chunk) => {
             const approval = approvalForms[chunk.id] ?? blankChunkApproval;
             return (
               <div key={chunk.id} className={`setup-item ${chunk.status === "approved" ? "complete" : ""}`} style={{ marginBottom: 10, alignItems: "flex-start" }}>
                 <span>
-                  <strong>{chunk.title || `Chunk ${chunk.chunk_index + 1}`}</strong>
-                  <em>{chunk.heading || `Chunk ${chunk.chunk_index + 1}`}</em>
+                  <strong>{chunk.title || `Section ${chunk.chunk_index + 1}`}</strong>
+                  {chunk.heading && chunk.heading !== chunk.title ? <em>{chunk.heading}</em> : null}
                   {editingChunkID === chunk.id ? (
                     <span className="form-grid" style={{ marginTop: 8 }}>
                       <label>
@@ -545,10 +687,16 @@ export function KnowledgePage() {
                     <em>{chunk.content}</em>
                   )}
                   <span className="filter-bar" style={{ marginTop: 8 }}>
-                    <Badge tone={chunk.status === "approved" ? "success" : chunk.status === "archived" ? "neutral" : "warning"}>{humanStatus(chunk.status)}</Badge>
-                    {chunk.knowledge_entry_id ? <Badge tone="success">Structured knowledge</Badge> : null}
+                    {selectedSource.auto_approved ? (
+                      <Badge tone={chunk.status === "archived" ? "neutral" : "success"}>{chunk.status === "archived" ? "Archived" : "In use"}</Badge>
+                    ) : (
+                      <>
+                        <Badge tone={chunk.status === "approved" ? "success" : chunk.status === "archived" ? "neutral" : "warning"}>{humanStatus(chunk.status)}</Badge>
+                        {chunk.knowledge_entry_id ? <Badge tone="success">Structured knowledge</Badge> : null}
+                      </>
+                    )}
                   </span>
-                  {canManageKnowledge && chunk.status !== "archived" && chunk.status !== "approved" ? (
+                  {canManageKnowledge && !selectedSource.auto_approved && chunk.status !== "archived" && chunk.status !== "approved" ? (
                     <span className="form-grid" style={{ marginTop: 10 }}>
                       <label>
                         Type
@@ -581,8 +729,8 @@ export function KnowledgePage() {
                     ) : (
                       <button type="button" className="ghost" onClick={() => editChunk(chunk)}>Edit</button>
                     )}
-                    {chunk.status !== "approved" && chunk.status !== "archived" ? <button type="button" onClick={() => void approveChunk(chunk)}>Approve</button> : null}
-                    {chunk.status !== "archived" ? <ConfirmButton label="Archive" confirm="Archive this chunk?" onConfirm={() => void archiveChunk(chunk)} tone="danger" /> : null}
+                    {!selectedSource.auto_approved && chunk.status !== "approved" && chunk.status !== "archived" ? <button type="button" onClick={() => void approveChunk(chunk)}>Approve</button> : null}
+                    {chunk.status !== "archived" ? <ConfirmButton label="Archive" confirm={selectedSource.auto_approved ? "Archive this section? Your assistant stops using it." : "Archive this chunk?"} onConfirm={() => void archiveChunk(chunk)} tone="danger" /> : null}
                   </span>
                 ) : null}
               </div>
@@ -609,6 +757,21 @@ export function KnowledgePage() {
       ) : null}
     </Page>
   );
+}
+
+/** Shows how far an auto-approved document is through indexing. */
+function IndexBadge({ source }: { source: DocumentSource }) {
+  if (source.status === "archived") return <Badge>Archived</Badge>;
+  const ready = source.embedding_ready_count ?? 0;
+  const pending = source.embedding_pending_count ?? 0;
+  const failed = source.embedding_failed_count ?? 0;
+  if (failed > 0) return <Badge tone="danger">Indexing failed</Badge>;
+  if (pending > 0) return <Badge tone="warning">{`Indexing ${ready}/${ready + pending}`}</Badge>;
+  return <Badge tone="success">{ready > 0 ? "Ready" : "In use"}</Badge>;
+}
+
+function sectionCount(count: number) {
+  return count === 1 ? "1 section" : `${count} sections`;
 }
 
 function splitKeywords(value: string) {

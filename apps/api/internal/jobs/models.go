@@ -13,6 +13,9 @@ const (
 	JobTypeMerchantImport         = "merchant.import"
 	JobTypeServiceDispatchTimeout = "fieldservice.dispatch.timeout"
 	JobTypeKnowledgeEmbedding     = "knowledge.embedding.refresh"
+	// One job per organization embeds pending knowledge in batches and
+	// re-enqueues itself, so large documents never monopolise the worker.
+	JobTypeKnowledgeEmbeddingBatch = "knowledge.embedding.batch"
 
 	StatusQueued            = "queued"
 	StatusProcessing        = "processing"

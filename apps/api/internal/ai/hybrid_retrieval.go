@@ -16,6 +16,8 @@ type hybridKnowledgeRetriever struct {
 	lexical  KnowledgeRetriever
 	provider EmbeddingProvider
 	options  EmbeddingOptions
+	// mode is VectorModeSQL, VectorModeMemory or "" (choose by dialect).
+	mode string
 }
 
 func (s *Service) knowledgeRetriever() KnowledgeRetriever {
@@ -24,7 +26,7 @@ func (s *Service) knowledgeRetriever() KnowledgeRetriever {
 	if !options.Enabled || !options.VectorSearchEnabled || s.embeddingProvider == nil {
 		return lexical
 	}
-	return hybridKnowledgeRetriever{db: s.db, lexical: lexical, provider: s.embeddingProvider, options: options}
+	return hybridKnowledgeRetriever{db: s.db, lexical: lexical, provider: s.embeddingProvider, options: options, mode: s.vectorMode}
 }
 
 func (r hybridKnowledgeRetriever) Retrieve(ctx context.Context, req KnowledgeRequest) (KnowledgeResult, error) {
@@ -32,23 +34,26 @@ func (r hybridKnowledgeRetriever) Retrieve(ctx context.Context, req KnowledgeReq
 	if len(queryParts) == 0 {
 		return KnowledgeResult{}, nil
 	}
-	vector, err := r.provider.Embed(ctx, req.Query)
+	vector, err := r.embedQuery(ctx, req.Query)
 	if err != nil {
 		return r.lexicalFallback(ctx, req, embeddingDebug("vector_query_failed"))
 	}
-	vectorScores, debug, err := r.vectorScores(ctx, req.OrganizationID, vector, req.MaxResults)
+	vectorScores, debug, err := r.vectorScores(ctx, req, vector)
 	if err != nil {
 		return r.lexicalFallback(ctx, req, embeddingDebug("vector_retrieval_failed"))
 	}
-	var entries []bot.KnowledgeEntry
-	if err := r.db.WithContext(ctx).Where("organization_id = ? AND status = ?", req.OrganizationID, core.StatusActive).Find(&entries).Error; err != nil {
-		return KnowledgeResult{}, err
-	}
-	var faqs []bot.FAQ
-	if err := r.db.WithContext(ctx).Where("organization_id = ? AND status = ?", req.OrganizationID, core.StatusActive).Find(&faqs).Error; err != nil {
+	entries, faqs, err := loadKnowledgeCandidates(ctx, r.db, req)
+	if err != nil {
 		return KnowledgeResult{}, err
 	}
 	return rankStructuredKnowledgeWithVector(req, queryParts, entries, faqs, vectorScores, debug), nil
+}
+
+func (r hybridKnowledgeRetriever) embedQuery(ctx context.Context, query string) ([]float32, error) {
+	if queryEmbedder, ok := r.provider.(QueryEmbedder); ok {
+		return queryEmbedder.EmbedQuery(ctx, query)
+	}
+	return r.provider.Embed(ctx, query)
 }
 
 func (r hybridKnowledgeRetriever) lexicalFallback(ctx context.Context, req KnowledgeRequest, debug KnowledgeMatchDebug) (KnowledgeResult, error) {
@@ -60,14 +65,16 @@ func (r hybridKnowledgeRetriever) lexicalFallback(ctx context.Context, req Knowl
 	return result, nil
 }
 
-func (r hybridKnowledgeRetriever) vectorScores(ctx context.Context, organizationID uuid.UUID, queryVector []float32, maxResults int) (map[uuid.UUID]vectorKnowledgeMatch, []KnowledgeMatchDebug, error) {
+func (r hybridKnowledgeRetriever) vectorScores(ctx context.Context, req KnowledgeRequest, queryVector []float32) (map[uuid.UUID]vectorKnowledgeMatch, []KnowledgeMatchDebug, error) {
+	maxResults := req.MaxResults
 	if maxResults <= 0 {
 		maxResults = 5
 	}
-	if r.db.Dialector.Name() == "postgres" {
-		return r.postgresVectorScores(ctx, organizationID, queryVector, maxResults)
+	useSQL := r.mode == VectorModeSQL || (r.mode == "" && r.db.Dialector.Name() == "postgres")
+	if useSQL {
+		return r.postgresVectorScores(ctx, req.OrganizationID, req.SourceType, queryVector, maxResults)
 	}
-	return r.localVectorScores(ctx, organizationID, queryVector, maxResults)
+	return r.localVectorScores(ctx, req.OrganizationID, req.SourceType, queryVector, maxResults)
 }
 
 type vectorKnowledgeRow struct {
@@ -75,7 +82,7 @@ type vectorKnowledgeRow struct {
 	VectorScore float64 `gorm:"column:vector_score"`
 }
 
-func (r hybridKnowledgeRetriever) postgresVectorScores(ctx context.Context, organizationID uuid.UUID, queryVector []float32, maxResults int) (map[uuid.UUID]vectorKnowledgeMatch, []KnowledgeMatchDebug, error) {
+func (r hybridKnowledgeRetriever) postgresVectorScores(ctx context.Context, organizationID uuid.UUID, sourceType string, queryVector []float32, maxResults int) (map[uuid.UUID]vectorKnowledgeMatch, []KnowledgeMatchDebug, error) {
 	literal := embeddingVectorLiteral(queryVector)
 	var rows []vectorKnowledgeRow
 	err := r.db.WithContext(ctx).Raw(`
@@ -85,20 +92,24 @@ func (r hybridKnowledgeRetriever) postgresVectorScores(ctx context.Context, orga
 		  AND status = ?
 		  AND embedding_status = ?
 		  AND embedding IS NOT NULL
+		  AND (? = '' OR source_type = ?)
 		ORDER BY embedding <=> ?::vector
 		LIMIT ?
-	`, literal, organizationID, core.StatusActive, bot.KnowledgeEmbeddingStatusReady, literal, maxResults).Scan(&rows).Error
+	`, literal, organizationID, core.StatusActive, bot.KnowledgeEmbeddingStatusReady, sourceType, sourceType, literal, maxResults).Scan(&rows).Error
 	if err != nil {
 		return nil, nil, err
 	}
 	return vectorRowsToScores(rows, r.options.VectorSearchThreshold), vectorDebugRows(rows, r.options.VectorSearchThreshold), nil
 }
 
-func (r hybridKnowledgeRetriever) localVectorScores(ctx context.Context, organizationID uuid.UUID, queryVector []float32, maxResults int) (map[uuid.UUID]vectorKnowledgeMatch, []KnowledgeMatchDebug, error) {
+func (r hybridKnowledgeRetriever) localVectorScores(ctx context.Context, organizationID uuid.UUID, sourceType string, queryVector []float32, maxResults int) (map[uuid.UUID]vectorKnowledgeMatch, []KnowledgeMatchDebug, error) {
 	var entries []bot.KnowledgeEntry
-	if err := r.db.WithContext(ctx).
-		Where("organization_id = ? AND status = ? AND embedding_status = ? AND embedding IS NOT NULL", organizationID, core.StatusActive, bot.KnowledgeEmbeddingStatusReady).
-		Find(&entries).Error; err != nil {
+	query := r.db.WithContext(ctx).
+		Where("organization_id = ? AND status = ? AND embedding_status = ? AND embedding IS NOT NULL", organizationID, core.StatusActive, bot.KnowledgeEmbeddingStatusReady)
+	if sourceType != "" {
+		query = query.Where("source_type = ?", sourceType)
+	}
+	if err := query.Find(&entries).Error; err != nil {
 		return nil, nil, err
 	}
 	rows := make([]vectorKnowledgeRow, 0, len(entries))

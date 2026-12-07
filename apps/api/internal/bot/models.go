@@ -52,6 +52,9 @@ const (
 	KnowledgeEmbeddingStatusReady    = "ready"
 	KnowledgeEmbeddingStatusFailed   = "failed"
 
+	// KnowledgeSourceDocumentChunk marks entries created from a document chunk.
+	KnowledgeSourceDocumentChunk = "document_chunk"
+
 	DocumentSourceUpload     = "upload"
 	DocumentSourceURL        = "url"
 	DocumentSourcePastedText = "pasted_text"
@@ -296,7 +299,7 @@ type KnowledgeEntry struct {
 	SourceType           string     `json:"source_type"`
 	Status               string     `gorm:"index:idx_merchant_knowledge_org_status_kind" json:"status"`
 	Metadata             string     `json:"metadata"`
-	Embedding            *string    `gorm:"type:vector(1536)" json:"-"`
+	Embedding            *string    `gorm:"type:text" json:"-"`
 	EmbeddingStatus      string     `json:"embedding_status"`
 	EmbeddingModel       string     `json:"embedding_model"`
 	EmbeddingContentHash string     `json:"embedding_content_hash"`
@@ -319,6 +322,7 @@ type DocumentSource struct {
 	SourceLabel                string          `json:"source_label"`
 	MimeType                   string          `json:"mime_type"`
 	StorageKey                 string          `json:"storage_key"`
+	ContentSHA256              string          `gorm:"column:content_sha256" json:"content_sha256,omitempty"`
 	RawText                    string          `json:"raw_text,omitempty"`
 	ErrorMessage               string          `json:"error_message"`
 	CreatedBy                  *uuid.UUID      `gorm:"type:uuid" json:"created_by,omitempty"`
@@ -326,6 +330,10 @@ type DocumentSource struct {
 	Chunks                     []DocumentChunk `gorm:"foreignKey:DocumentSourceID" json:"chunks,omitempty"`
 	LinkedKnowledgeCount       int             `gorm:"-" json:"linked_knowledge_count"`
 	ActiveLinkedKnowledgeCount int             `gorm:"-" json:"active_linked_knowledge_count"`
+	EmbeddingReadyCount        int             `gorm:"-" json:"embedding_ready_count"`
+	EmbeddingPendingCount      int             `gorm:"-" json:"embedding_pending_count"`
+	EmbeddingFailedCount       int             `gorm:"-" json:"embedding_failed_count"`
+	AutoApproved               bool            `gorm:"-" json:"auto_approved"`
 	CreatedAt                  time.Time       `json:"created_at"`
 	UpdatedAt                  time.Time       `json:"updated_at"`
 }

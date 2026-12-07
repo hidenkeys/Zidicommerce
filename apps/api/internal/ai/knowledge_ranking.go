@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -365,6 +366,16 @@ func detectKnowledgeConflict(candidates []knowledgeCandidate) (KnowledgeConflict
 		if top.source != candidate.source {
 			continue
 		}
+		// Neighbouring chunks of one document complement each other; they are
+		// never a conflict, even when they score alike and read differently.
+		if sameDocument(top, candidate) {
+			continue
+		}
+		// Sections of different documents only contradict each other when
+		// they cover the same topic, such as two "Delivery" sections.
+		if isDocumentCandidate(top) && isDocumentCandidate(candidate) && !strings.EqualFold(strings.TrimSpace(top.title), strings.TrimSpace(candidate.title)) {
+			continue
+		}
 		if !sameKnowledgeRoute(top, candidate) {
 			continue
 		}
@@ -497,4 +508,26 @@ func containsString(values []string, needle string) bool {
 		}
 	}
 	return false
+}
+
+func sameDocument(a, b knowledgeCandidate) bool {
+	first := candidateDocumentSourceID(a)
+	return first != "" && first == candidateDocumentSourceID(b)
+}
+
+func isDocumentCandidate(candidate knowledgeCandidate) bool {
+	return candidate.knowledge != nil && candidate.knowledge.SourceType == bot.KnowledgeSourceDocumentChunk
+}
+
+func candidateDocumentSourceID(candidate knowledgeCandidate) string {
+	if candidate.knowledge == nil || candidate.knowledge.SourceType != bot.KnowledgeSourceDocumentChunk {
+		return ""
+	}
+	var metadata struct {
+		DocumentSourceID string `json:"document_source_id"`
+	}
+	if err := json.Unmarshal([]byte(candidate.knowledge.Metadata), &metadata); err != nil {
+		return ""
+	}
+	return metadata.DocumentSourceID
 }

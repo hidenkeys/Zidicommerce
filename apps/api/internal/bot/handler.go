@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"io"
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
@@ -32,6 +33,8 @@ func (h *Handler) Register(router fiber.Router) {
 	router.Delete("/knowledge-entries/:id", h.archiveKnowledgeEntry)
 	router.Get("/document-sources", h.listDocumentSources)
 	router.Post("/document-sources", h.createDocumentSource)
+	router.Post("/document-sources/upload", h.uploadDocumentSource)
+	router.Post("/document-sources/:id/reindex", h.reindexDocumentSource)
 	router.Get("/document-sources/:id", h.getDocumentSource)
 	router.Patch("/document-sources/:id", h.updateDocumentSource)
 	router.Delete("/document-sources/:id", h.archiveDocumentSource)
@@ -476,6 +479,8 @@ func (h *Handler) listKnowledgeEntries(c *fiber.Ctx) error {
 		Category: c.Query("category"),
 		Status:   c.Query("status"),
 		Search:   c.Query("search"),
+
+		ExcludeSourceType: c.Query("exclude_source_type"),
 	}
 	data, err := h.service.ListKnowledgeEntries(c.UserContext(), currentUser(c), filter)
 	return respond(c, data, err)
@@ -546,6 +551,48 @@ func (h *Handler) createDocumentSource(c *fiber.Ctx) error {
 		return err
 	}
 	data, err := h.service.CreateDocumentSource(c.UserContext(), currentUser(c), input)
+	return respond(c, data, err)
+}
+
+func (h *Handler) uploadDocumentSource(c *fiber.Ctx) error {
+	header, err := c.FormFile("file")
+	if err != nil {
+		return httperror.BadRequest("Choose a file to upload")
+	}
+	if header.Size > MaxDocumentUploadBytes {
+		return httperror.New(fiber.StatusRequestEntityTooLarge, "file_too_large", "Files can be up to 10 MB")
+	}
+	file, err := header.Open()
+	if err != nil {
+		return httperror.BadRequest("The uploaded file could not be read")
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, MaxDocumentUploadBytes+1))
+	if err != nil {
+		return httperror.BadRequest("The uploaded file could not be read")
+	}
+	if len(data) > MaxDocumentUploadBytes {
+		return httperror.New(fiber.StatusRequestEntityTooLarge, "file_too_large", "Files can be up to 10 MB")
+	}
+	input := DocumentUploadInput{
+		Title:       c.FormValue("title"),
+		SourceLabel: c.FormValue("source_label"),
+		Filename:    header.Filename,
+		Data:        data,
+	}
+	source, err := h.service.UploadDocumentSource(c.UserContext(), currentUser(c), input)
+	if err != nil {
+		return err
+	}
+	return c.Status(fiber.StatusCreated).JSON(fiber.Map{"data": source})
+}
+
+func (h *Handler) reindexDocumentSource(c *fiber.Ctx) error {
+	id, err := paramID(c, "id")
+	if err != nil {
+		return err
+	}
+	data, err := h.service.ReindexDocumentSource(c.UserContext(), currentUser(c), id)
 	return respond(c, data, err)
 }
 
