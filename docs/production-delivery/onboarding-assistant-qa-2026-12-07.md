@@ -121,3 +121,21 @@ Not verified: removing or changing another real member on staging (needs an acce
   - "Do you open on Sundays?" and "how much notice for 60 plates?" get "I do not have that information". Matching is word-based (`AI_EMBEDDINGS_ENABLED` is off), so knowledge phrased differently from the question is missed.
   - "What is your return policy for drinks?" returns several knowledge entries pasted together without a model, including unrelated terms and pickup text.
 - Follow-up: turn on embeddings (semantic matching) and have the model write the answer from the top matching entries instead of pasting them.
+
+### Customer answers from business knowledge (commits f2e043e, 4f4af2a, 28a7db2, 2b1579e, dd66126 and later, staging)
+
+Embeddings are on in staging (gateway, `openai/text-embedding-3-small`). Tested with a synthetic "Mama Put" handbook (opening hours, delivery, bulk orders, payment, refunds).
+
+Fixes:
+- Documents split at plain headings ("Opening hours", "Delivery"), so a handbook becomes one entry per section instead of one large entry. **Knowledge saved before this change keeps its old chunks: re-save or re-upload it to benefit.**
+- Questions sent to product, stock or order lookups that find nothing now fall back to business knowledge ("I want 60 plates…", "my order was missing a drink…").
+- The answer check accepts reworded answers that the knowledge supports. It understands day ranges ("Monday to Saturday" covers Friday), times written as 9pm / 9 p.m. / 21:00, and entry titles.
+- It still rejects answers that reverse a "not" ("we do not accept cash on delivery"), use numbers the merchant didn't give, or add services the merchant didn't mention.
+- The prompt asks for one-to-three-sentence answers with no added steps.
+- When an answer is rejected twice, the API logs the reasons and any unsupported numbers. It never logs the message text.
+
+Results (Mama Put, 12 questions, all correct):
+- Answered: closed Sunday, closes 9pm Friday, 60 plates (24 hours' notice and a 50% deposit; 3 of 3 runs), missing drink, delivers to Ikeja, not Lekki, 45–90 minutes, no cash on delivery.
+- Refused with "not provided": laptops, the CEO's number, a loyalty card, wedding catering.
+
+KB QA workspace: answers now follow its own FAQ ("Sundays 12pm to 8pm"). "Do you deliver to Ikeja?" still reports conflicting knowledge; that workspace has overlapping delivery entries. The vector threshold (0.72) was not tuned.
