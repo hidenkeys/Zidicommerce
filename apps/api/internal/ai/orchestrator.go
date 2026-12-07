@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/ai/prompts"
@@ -77,6 +78,12 @@ func (s *Service) generateValidatedAnswer(ctx context.Context, history []provide
 	if retryValidation.Valid {
 		return retryAnswer, retryValidation, nil
 	}
+	// Reasons only: message text can contain customer details.
+	slog.Warn("ai answer rejected twice; using fallback",
+		"intent", grounding.Intent,
+		"first_reasons", strings.Join(validation.Reasons, ","),
+		"retry_reasons", strings.Join(retryValidation.Reasons, ","),
+		"knowledge", len(grounding.Knowledge), "faqs", len(grounding.FAQs))
 	return deterministicFallback(grounding), retryValidation, nil
 }
 
