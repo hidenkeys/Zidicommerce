@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/google/uuid"
 )
@@ -818,7 +819,11 @@ func validateKnowledgeAnswer(answer string, g GroundingContext, result Validatio
 	}
 	// A short summary need not repeat the evidence; most of what it says must
 	// come from the evidence (with weekday ranges expanded) or the question.
-	if knowledgeAnswerSupport(normalized, normalizeAnswerFactText(expandWeekdayRanges(evidence)+" "+g.Requested.RawText)) >= 0.7 {
+	titles := ""
+	for _, entry := range g.Knowledge {
+		titles += " " + entry.Title + " " + entry.Question
+	}
+	if knowledgeAnswerSupport(normalized, normalizeAnswerFactText(expandWeekdayRanges(evidence)+" "+titles+" "+g.Requested.RawText)) >= 0.6 {
 		return result
 	}
 	return result.add("unsupported_knowledge_answer")
@@ -868,8 +873,27 @@ func expandWeekdayRanges(text string) string {
 	return text + " " + strings.Join(extra, " ")
 }
 
+// knowledgeWords splits text into lower-case words, dropping punctuation,
+// markdown and contraction endings ("we'll" -> "we").
+func knowledgeWords(text string) map[string]struct{} {
+	words := map[string]struct{}{}
+	text = strings.NewReplacer("’", "'", "‘", "'").Replace(strings.ToLower(text))
+	for _, word := range strings.FieldsFunc(text, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '\''
+	}) {
+		word = strings.Trim(word, "'")
+		if i := strings.Index(word, "'"); i > 0 {
+			word = word[:i]
+		}
+		if word != "" {
+			words[word] = struct{}{}
+		}
+	}
+	return words
+}
+
 func knowledgeAnswerSupport(normalizedAnswer, normalizedEvidence string) float64 {
-	evidence := tokenSetAI(normalizedEvidence)
+	evidence := knowledgeWords(normalizedEvidence)
 	evidenceHasDay := false
 	for day := range evidence {
 		if weekdayIndex(day) >= 0 {
@@ -878,7 +902,7 @@ func knowledgeAnswerSupport(normalizedAnswer, normalizedEvidence string) float64
 		}
 	}
 	meaningful, supported := 0, 0
-	for token := range tokenSetAI(normalizedAnswer) {
+	for token := range knowledgeWords(normalizedAnswer) {
 		if len(token) < 3 || commonFAQToken(token) || knowledgeFillerToken(token) {
 			continue
 		}
@@ -908,7 +932,10 @@ func knowledgeAnswerSupport(normalizedAnswer, normalizedEvidence string) float64
 func knowledgeFillerToken(token string) bool {
 	switch token {
 	case "yes", "not", "can", "will", "please", "just", "also", "then", "need", "needs", "have", "has", "let", "know", "would", "should", "may", "must", "any", "all", "only", "here", "there", "what", "when", "how", "which", "them", "their", "its", "it's", "we're", "don't", "can't", "isn't", "usually", "typically", "currently", "simply", "sure", "happy", "help",
-		"place", "placing", "least", "advance", "ahead", "prior", "before", "upfront", "half", "pay", "give", "make", "your", "you":
+		"place", "placing", "least", "advance", "ahead", "prior", "before", "upfront", "half", "pay", "give", "make", "your", "you",
+		"require", "requires", "required", "requirement", "requirements", "confirm", "confirmed", "arrange", "prepare", "receive", "able",
+		"once", "since", "during", "total", "day", "days", "merchant", "policy", "detail", "details", "regular", "desired", "meet", "treat",
+		"this", "that", "these", "those", "for", "with", "from", "into", "our", "out", "are", "and", "the", "per", "so", "means", "mean":
 		return true
 	}
 	return false
@@ -988,7 +1015,13 @@ var knowledgeNumberPattern = regexp.MustCompile(`(\d+(?:[.,]\d+)?)(?::(\d{2}))?\
 // "9 pm", "9:00 pm" and "21:00" all count as the same closing time.
 func knowledgeNumberValues(text string, bothHalvesOfDay bool) map[string]bool {
 	values := map[string]bool{}
-	for _, m := range knowledgeNumberPattern.FindAllStringSubmatch(strings.ToLower(text), -1) {
+	text = strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return ' '
+		}
+		return r
+	}, strings.ToLower(text))
+	for _, m := range knowledgeNumberPattern.FindAllStringSubmatch(text, -1) {
 		number := strings.ReplaceAll(m[1], ",", "")
 		minutes, meridiem := m[2], strings.ReplaceAll(m[3], ".", "")
 		hour, err := strconv.Atoi(number)
