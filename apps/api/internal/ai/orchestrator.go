@@ -83,7 +83,8 @@ func (s *Service) generateValidatedAnswer(ctx context.Context, history []provide
 		"intent", grounding.Intent,
 		"first_reasons", strings.Join(validation.Reasons, ","),
 		"retry_reasons", strings.Join(retryValidation.Reasons, ","),
-		"knowledge", len(grounding.Knowledge), "faqs", len(grounding.FAQs))
+		"knowledge", len(grounding.Knowledge), "faqs", len(grounding.FAQs),
+		"unsupported_numbers", strings.Join(append(unsupportedKnowledgeNumbers(answer, grounding), unsupportedKnowledgeNumbers(retryAnswer, grounding)...), ","))
 	return deterministicFallback(grounding), retryValidation, nil
 }
 

@@ -798,11 +798,8 @@ func validateKnowledgeAnswer(answer string, g GroundingContext, result Validatio
 	}
 	normalized := normalizeAnswerFactText(answer)
 	source := normalizeAnswerFactText(evidence)
-	known := knowledgeNumberValues(evidence+" "+g.Requested.RawText, true)
-	for n := range knowledgeNumberValues(answer, false) {
-		if !known[n] {
-			return result.add("unsupported_knowledge_fact")
-		}
+	if len(unsupportedKnowledgeNumbers(answer, g)) > 0 {
+		return result.add("unsupported_knowledge_fact")
 	}
 	// Reject obvious reversals of explicit merchant conditions.
 	for _, pair := range [][2]string{{"unopened", "opened"}, {"unused", "used"}, {"non refundable", "refundable"}} {
@@ -1016,4 +1013,19 @@ func knowledgeNumberValues(text string, bothHalvesOfDay bool) map[string]bool {
 		}
 	}
 	return values
+}
+
+func unsupportedKnowledgeNumbers(answer string, g GroundingContext) []string {
+	evidence := g.Requested.RawText
+	for _, entry := range g.Knowledge {
+		evidence += " " + entry.Answer
+	}
+	known := knowledgeNumberValues(evidence, true)
+	missing := []string{}
+	for n := range knowledgeNumberValues(answer, false) {
+		if !known[n] {
+			missing = append(missing, n)
+		}
+	}
+	return missing
 }
