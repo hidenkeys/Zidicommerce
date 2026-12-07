@@ -104,3 +104,11 @@ Verified on staging with a new workspace:
 - Bug found during this run: the database rejected the new proposal kinds ("Invalid field value"). Fixed with migration `000039`.
 
 Not verified: removing or changing another real member on staging (needs an accepted invitation; covered by unit tests), and the new Knowledge and Team screens in a browser. Zidi once asked again for a name it had been given.
+
+### Screen check in Chrome (commits 45040f2, 476a0fb, b2b2f02)
+
+- Team: your own row shows "You" with no role menu, Deactivate or Remove. A duplicate-name invite shows the 409 message in the invite panel. Pending invitations now show the person's name.
+- Knowledge: typed text and a PDF + Markdown upload saved straight to active entries. With "Use straight away" unticked, the document waits for review, and "Approve all" activates it.
+- Zidi: the invitation card (name, email, role, store, "sends an invitation email") and the knowledge card from an attached PDF both render and apply.
+- Fixed during the check: PDF text lost its line breaks ("Terms and ConditionsOrders…"); an FAQ file was labelled Policy; documents stayed "Review Required" after every part was approved; the Team and Knowledge pages didn't refresh after a Zidi apply.
+- Still open: applied Zidi cards keep their Apply and Discard buttons, greyed out, under "Changes applied".
