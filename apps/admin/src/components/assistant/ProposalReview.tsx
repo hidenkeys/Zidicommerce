@@ -44,7 +44,7 @@ function ReviewFrame({ title, state, payload, valid, children }: { title: string
     {s.error && <ErrorState title="Draft could not be updated" body={s.error} />}
     {!s.canApply && s.current.status === 'pending' && <p className="zidi-assistant-notice" role="note">Your role cannot apply these changes. Ask an administrator to review this draft.</p>}
     {!valid && s.current.status === 'pending' && <p className="zidi-assistant-muted">Check all values before applying this draft.</p>}
-    <div className="zidi-draft-actions"><Button variant="primary" disabled={s.disabled || !s.canApply || !valid} onClick={() => s.setConfirm(true)}>Apply changes</Button><Button disabled={s.busy || !s.canWrite || s.current.status !== 'pending' || s.expired} loading={s.busy} onClick={() => void s.discard()}>Discard</Button></div>
+    {s.current.status === 'pending' && !s.expired && <div className="zidi-draft-actions"><Button variant="primary" disabled={s.disabled || !s.canApply || !valid} onClick={() => s.setConfirm(true)}>Apply changes</Button><Button disabled={s.busy || !s.canWrite || s.current.status !== 'pending' || s.expired} loading={s.busy} onClick={() => void s.discard()}>Discard</Button></div>}
     <Modal open={s.confirm} title={`Apply ${title.toLowerCase()}?`} description="Confirm the changes shown in this draft." onClose={() => !s.busy && s.setConfirm(false)} footer={<><Button disabled={s.busy} onClick={() => s.setConfirm(false)}>Cancel</Button><Button variant="primary" disabled={s.disabled || !s.canApply || !valid} loading={s.busy} onClick={() => void s.apply(payload, valid)}>Confirm apply</Button></>} />
   </section>;
 }

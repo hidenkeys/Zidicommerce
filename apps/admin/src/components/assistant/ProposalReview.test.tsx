@@ -15,6 +15,13 @@ describe('Team and knowledge proposal review', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm apply' }));
     await waitFor(() => expect(assistantApi.applyProposal).toHaveBeenCalledWith('draft', proposal.payload));
     expect(await screen.findByText('Changes applied.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Apply changes' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument();
+  });
+  it.each(['applied', 'rejected', 'expired'] as const)('hides actions on %s drafts', status => {
+    render(<ProposalReview proposal={{ ...base, status, kind: 'knowledge_add', payload: { entries: [{ kind: 'faq', title: 'Hours', content: 'Open 9 to 9.' }] } }} />);
+    expect(screen.queryByRole('button', { name: 'Apply changes' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument();
   });
   it.each(['member_update', 'member_remove'] as const)('renders readable %s details', kind => {
     render(<ProposalReview proposal={{ ...base, kind, payload: { membership_id: 'member', member_name: 'Ada Obi', email: 'ada@example.com', current_role: 'viewer', current_status: 'active', role: 'store_staff', status: 'disabled' } }} />);

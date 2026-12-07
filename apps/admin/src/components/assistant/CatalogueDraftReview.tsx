@@ -70,7 +70,7 @@ export function CatalogueDraftReview({ proposal, canWrite = true, canApply = tru
     </fieldset>
     {error ? <ErrorState title="Draft could not be updated" body={error} /> : null}
     {canWrite && !canApply && current.status === "pending" && <p className="zidi-assistant-notice" role="note">An organization administrator must apply catalogue changes. Share this draft with them.</p>}
-    <div className="zidi-draft-actions"><Button type="button" variant="primary" disabled={disabled || conflict || !canApply || !valid} onClick={() => setConfirm(true)}>Apply catalogue</Button><Button type="button" disabled={disabled} loading={busy} onClick={() => void discard()}>Discard</Button></div>
+    {current.status === "pending" && !expired && <div className="zidi-draft-actions"><Button type="button" variant="primary" disabled={disabled || conflict || !canApply || !valid} onClick={() => setConfirm(true)}>Apply catalogue</Button><Button type="button" disabled={disabled} loading={busy} onClick={() => void discard()}>Discard</Button></div>}
     {!valid && current.status === "pending" ? <p className="zidi-assistant-muted">Add at least one product, with names and valid prices for every variant.</p> : null}
     <Modal open={confirm} title="Apply catalogue draft?" description={`Add ${catalogueCount(payload.products.length, "products")} to your catalogue with the names and prices shown in this draft.`} onClose={() => !busy && setConfirm(false)} footer={<><Button type="button" disabled={busy} onClick={() => setConfirm(false)}>Cancel</Button><Button type="button" variant="primary" disabled={disabled || conflict || !canApply || !valid} loading={busy} onClick={() => void apply()}>Confirm apply</Button></>} />
   </section>;

@@ -72,7 +72,7 @@ function ExperienceReview<T extends ExperienceProposal>({ proposal, canWrite = t
     {error && <ErrorState title="Draft could not be updated" body={error}/>}
     {conflict && <Button onClick={() => onRefine?.('Ask for a fresh edit based on the latest draft.')}>Ask for a fresh edit</Button>}
     {(!canWrite || !canApply) && <p role="note">Your role cannot apply experience changes. Ask someone with bot.manage permission.</p>}
-    <div className="zidi-draft-actions"><Button variant="primary" disabled={disabled || !canApply || conflict} loading={busy} onClick={() => setConfirm(true)}>{applyLabel}</Button><Button disabled={disabled} onClick={() => onRefine?.()}>Refine</Button><Button disabled={disabled} onClick={() => void discard()}>Discard</Button></div>
+    {status === 'pending' && !expired && <div className="zidi-draft-actions"><Button variant="primary" disabled={disabled || !canApply || conflict} loading={busy} onClick={() => setConfirm(true)}>{applyLabel}</Button><Button disabled={disabled} onClick={() => onRefine?.()}>Refine</Button><Button disabled={disabled} onClick={() => void discard()}>Discard</Button></div>}
     <Modal open={confirm} title={draft ? 'Create this draft in Flow Studio?' : 'Apply these changes to the draft?'} description="This saves a draft only. You finish publishing and activation in the editor." onClose={() => !busy && setConfirm(false)} footer={<><Button disabled={busy} onClick={() => setConfirm(false)}>Cancel</Button><Button variant="primary" disabled={disabled || !canApply || conflict} loading={busy} onClick={() => void apply()}>Confirm apply</Button></>}/>
   </section>;
 }
