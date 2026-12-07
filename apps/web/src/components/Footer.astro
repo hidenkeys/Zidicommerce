@@ -1,6 +1,6 @@
 ---
 import Logo from "./Logo.astro";
-import { LOGIN_URL, REGISTER_URL, contactHref } from "../config";
+import { LOGIN_URL, REGISTER_URL, ZIDI_CRM_URL, ZIDI_HQ_URL, ZIDI_SERVICES_WAITLIST, contactHref } from "../config";
 const year = new Date().getFullYear();
 ---
 <footer class="site-footer">
@@ -19,7 +19,13 @@ const year = new Date().getFullYear();
     <nav aria-label="Company">
       <strong>Company</strong>
       <a href="/contact">Contact</a>
-      <a href={contactHref("Zidi Commerce demo request")}>Book a demo</a>
+      <a href={contactHref("Zidi Commerce demo request")}>Ask for a walkthrough</a>
+    </nav>
+    <nav aria-label="Zidi products">
+      <strong>Zidi</strong>
+      <a href={ZIDI_HQ_URL}>Zidi HQ</a>
+      <a href={ZIDI_CRM_URL}>Zidi CRM</a>
+      <a href={ZIDI_SERVICES_WAITLIST}>Zidi Services waitlist</a>
     </nav>
     <nav aria-label="Legal">
       <strong>Legal</strong>
@@ -29,6 +35,6 @@ const year = new Date().getFullYear();
   </div>
   <div class="wrap site-footer__base">
     <span>© {year} Zidi Commerce</span>
-    <span>Built for selling on WhatsApp</span>
+    <span>Part of <a href={ZIDI_HQ_URL}>Zidi</a></span>
   </div>
 </footer>

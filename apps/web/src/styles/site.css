@@ -1,15 +1,26 @@
+/* Hallmark · v2.0.0 · redesign: align · shape: existing Commerce site kept · genre: modern-minimal · theme: Zidi brand (yellow, deep green, ink, Inter) · scope: copy, labels and colour tokens, family links to Zidi HQ */
+/* Hallmark · critique: the eyebrows and the highlighted hero word read as template; removed so each head stands alone, and the product family links tie the site to Zidi HQ */
 /* Zidi Commerce website. All colours come from packages/shared/src/zidi-tokens.css. */
 
 :root {
   --z-font: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --wrap: 1200px;
   --gutter: clamp(20px, 4vw, 40px);
+  --z-shadow-press: rgba(23, 25, 26, 0.12);
+  --z-shadow-soft: rgba(23, 25, 26, 0.08);
+  --z-shadow-deep: rgba(23, 25, 26, 0.45);
+  --z-shadow-hair: rgba(23, 25, 26, 0.06);
 }
 
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+html,
+body {
+  overflow-x: clip;
 }
 
 html {
@@ -113,7 +124,7 @@ p {
   border-color: var(--z-primary);
   background: var(--z-primary);
   color: var(--z-on-primary);
-  box-shadow: inset 0 -2px 0 rgba(23, 25, 26, 0.12);
+  box-shadow: inset 0 -2px 0 var(--z-shadow-press);
 }
 
 .btn--primary:hover {
@@ -278,7 +289,7 @@ p {
   padding: 12px var(--gutter) 20px;
   border-bottom: 1px solid var(--z-line);
   background: var(--z-canvas);
-  box-shadow: 0 24px 40px rgba(23, 25, 26, 0.08);
+  box-shadow: 0 24px 40px var(--z-shadow-soft);
 }
 
 .mobile-menu__panel > a:not(.btn) {
@@ -330,31 +341,6 @@ p {
 .dark-surface h2,
 .dark-surface h3 {
   color: var(--z-sidebar-strong);
-}
-
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 18px;
-  color: var(--z-accent-green);
-  font-size: 13px;
-  font-weight: 750;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.eyebrow::before {
-  content: "";
-  width: 22px;
-  height: 2px;
-  border-radius: 2px;
-  background: currentColor;
-}
-
-.dark-surface .eyebrow,
-.section--dark .eyebrow {
-  color: var(--z-brand);
 }
 
 .section-head {
@@ -418,15 +404,6 @@ p {
   line-height: 1.02;
 }
 
-.hero h1 mark {
-  padding: 0 0.12em;
-  border-radius: 0.14em;
-  background: var(--z-brand);
-  color: var(--z-on-brand);
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-}
-
 .hero .lead {
   max-width: 560px;
   margin-top: 24px;
@@ -475,7 +452,7 @@ p {
   padding: 18px;
   border-radius: 28px;
   background: var(--z-sidebar-bg);
-  box-shadow: 0 40px 80px -30px rgba(23, 25, 26, 0.45);
+  box-shadow: 0 40px 80px -30px var(--z-shadow-deep);
 }
 
 .mock__phone {
@@ -526,7 +503,7 @@ p {
   color: var(--z-wa-ink);
   font-size: 12.5px;
   line-height: 1.45;
-  box-shadow: 0 1px 1px rgba(23, 25, 26, 0.06);
+  box-shadow: 0 1px 1px var(--z-shadow-hair);
 }
 
 .bubble--out {
@@ -750,7 +727,6 @@ p {
   color: var(--z-brand);
   font-size: 14px;
   font-weight: 800;
-  letter-spacing: 0.06em;
 }
 
 .steps h3 {
@@ -1211,7 +1187,7 @@ p {
 
 .site-footer__grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.6fr) repeat(4, minmax(0, 1fr));
   gap: 32px;
   padding-bottom: 48px;
 }
@@ -1237,10 +1213,8 @@ p {
 .site-footer nav strong {
   margin-bottom: 4px;
   color: var(--z-sidebar-muted);
-  font-size: 12px;
-  font-weight: 750;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 14px;
+  font-weight: 650;
 }
 
 .site-footer nav a {

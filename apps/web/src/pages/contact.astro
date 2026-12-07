@@ -3,12 +3,11 @@ import Base from "../layouts/Base.astro";
 import Icon from "../components/Icon.astro";
 import { CONTACT_EMAIL, LOGIN_URL, contactHref } from "../config";
 ---
-<Base title="Contact" description="Book a demo, ask about pricing, or sign in to your Zidi Commerce workspace.">
+<Base title="Contact" description="Ask for a walkthrough, ask about pricing, or sign in to your Zidi Commerce workspace.">
   <section class="page-hero">
     <div class="wrap">
-      <p class="eyebrow">Contact</p>
       <h1>Talk to the Zidi team</h1>
-      <p class="lead">Whether you're exploring WhatsApp commerce or ready to set up, we'll help you get there.</p>
+      <p class="lead">Questions about pricing, set-up or a walkthrough: we reply by email.</p>
     </div>
   </section>
 
@@ -23,9 +22,9 @@ import { CONTACT_EMAIL, LOGIN_URL, contactHref } from "../config";
       <div class="contact-grid">
         <article class="contact-card">
           <span class="tile tile--brand"><Icon name="MessageCircle" /></span>
-          <h2>Book a demo</h2>
+          <h2>Ask for a walkthrough</h2>
           <p>See how the assistant, orders and handoff work for a business like yours.</p>
-          <a class="btn btn--primary" href={contactHref("Zidi Commerce demo request")}>Request a demo</a>
+          <a class="btn btn--primary" href={contactHref("Zidi Commerce demo request")}>Email us for a walkthrough</a>
         </article>
         <article class="contact-card">
           <span class="tile tile--blue"><Icon name="CreditCard" /></span>
