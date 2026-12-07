@@ -139,3 +139,5 @@ Results (Mama Put, 12 questions, all correct):
 - Refused with "not provided": laptops, the CEO's number, a loyalty card, wedding catering.
 
 KB QA workspace: answers now follow its own FAQ ("Sundays 12pm to 8pm"). "Do you deliver to Ikeja?" still reports conflicting knowledge; that workspace has overlapping delivery entries. The vector threshold (0.72) was not tuned.
+
+Re-chunking (commit 434d80f): on startup the API re-splits documents saved by the older chunker, once per document. It skips a document if the new rules give no extra sections, if the merchant edited or archived its knowledge, or if it is only partly reviewed. Old entries are archived, not deleted. Unit-tested for: an approved document (3 live sections, the old entry archived, nothing on a second run), a merchant edit (left alone), and an unreviewed document (stays in review). On staging it ran and skipped all 11 documents: each had only one section, and the Mama Put handbook had already been re-saved. The "terms" PDF from before the line-break fix keeps its merged text; re-uploading it fixes that.
