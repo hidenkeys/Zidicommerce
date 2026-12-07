@@ -74,3 +74,22 @@ Severity: **P0** blocks onboarding, **P1** data integrity or a 500, **P2** UX or
 - Paystack, WhatsApp binding, invitations and the customer side: not in scope for this run.
 - XSS-like names (`<script>…`) are stored as text. React escapes them, but I didn't check every screen that renders them.
 - Viewer and store-staff roles chatting with Zidi: only the capability list was checked.
+
+## Re-test after fixes (commits 8bafb97, 6aacb8e, deployed to staging)
+
+All 30 targeted re-checks pass on staging except unknown public routes such as `/healthz`. These now return 401 instead of 500, but not the intended 404. A complete onboarding run in Chrome as a new merchant ("Bisi's Bukka QA") reached 4 of 7:
+
+1. Sign up. The Zidi launcher is hidden until a workspace exists, and the avatar shows "BO".
+2. Workspace. An invalid timezone shows "Timezone is not valid" next to the button.
+3. Upload `menu.csv` with no message. Zidi drafts 5 products, 6 variants and 3 categories, and the draft is applied.
+4. Next step says "Next: add a store". Zidi lists the remaining steps with Store, Inventory and Payments links.
+5. The store is added through the Admin, because Zidi can't create stores by design.
+6. "Set opening stock… Pepper Soup Goat 20, … Pounded Yam & Egusi 25": Zidi drafts all 5 rows, including the inline size names, and the draft is applied.
+
+The remaining steps aren't done through Zidi, by design: Payments (Paystack test keys), Business knowledge, and publishing the assistant.
+
+Other follow-ups:
+- Unknown routes should return 404, not 401.
+- The timezone field should be a dropdown.
+- Zidi still writes "/stores page" as raw text in replies.
+- My earlier finding that the store and sign-up form fields had no accessible labels was wrong. Both are labelled.
