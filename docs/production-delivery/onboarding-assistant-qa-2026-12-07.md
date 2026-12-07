@@ -112,3 +112,12 @@ Not verified: removing or changing another real member on staging (needs an acce
 - Zidi: the invitation card (name, email, role, store, "sends an invitation email") and the knowledge card from an attached PDF both render and apply.
 - Fixed during the check: PDF text lost its line breaks ("Terms and ConditionsOrders…"); an FAQ file was labelled Policy; documents stayed "Review Required" after every part was approved; the Team and Knowledge pages didn't refresh after a Zidi apply.
 - Still open: applied Zidi cards keep their Apply and Discard buttons, greyed out, under "Changes applied".
+
+### Recheck and customer-side knowledge test (staging)
+
+- Applied Zidi cards show "Changes applied." and "1 knowledge entry is now active." with no Apply or Discard buttons. The Knowledge list updates without a reload.
+- Customer assistant (AI test workspace) with the saved knowledge:
+  - "What are your opening hours?" is answered from knowledge.
+  - "Do you open on Sundays?" and "how much notice for 60 plates?" get "I do not have that information". Matching is word-based (`AI_EMBEDDINGS_ENABLED` is off), so knowledge phrased differently from the question is missed.
+  - "What is your return policy for drinks?" returns several knowledge entries pasted together without a model, including unrelated terms and pickup text.
+- Follow-up: turn on embeddings (semantic matching) and have the model write the answer from the top matching entries instead of pasting them.
