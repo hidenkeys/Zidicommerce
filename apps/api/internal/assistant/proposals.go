@@ -83,9 +83,47 @@ func resolveProduct(products []core.Product, query string) (core.Product, error)
 		}
 	}
 	if n != 1 {
-		return result, httperror.BadRequest("Product must match one name or ID")
+		names := []string{}
+		for i, p := range products {
+			if i == 20 {
+				break
+			}
+			names = append(names, p.Name)
+		}
+		return result, httperror.BadRequest("Product must match one name or ID. Catalogue products: " + strings.Join(names, ", "))
 	}
 	return result, nil
+}
+
+// resolveProductVariant also accepts "Pepper Soup Goat" or "Pepper Soup (Goat)"
+// when no separate variant is given, as merchants often name the size inline.
+func resolveProductVariant(products []core.Product, product, variant string) (core.Product, core.Variant, error) {
+	p, err := resolveProduct(products, product)
+	if err == nil {
+		v, verr := resolveVariant(p, variant)
+		return p, v, verr
+	}
+	if strings.TrimSpace(variant) == "" {
+		query := strings.ToLower(strings.Join(strings.Fields(strings.NewReplacer("(", " ", ")", " ", "-", " ", ",", " ").Replace(product)), " "))
+		var foundP core.Product
+		var foundV core.Variant
+		n := 0
+		for _, candidate := range products {
+			for _, v := range candidate.Variants {
+				for _, form := range []string{candidate.Name + " " + v.Name, v.Name + " " + candidate.Name} {
+					if strings.EqualFold(strings.Join(strings.Fields(form), " "), query) {
+						foundP, foundV = candidate, v
+						n++
+						break
+					}
+				}
+			}
+		}
+		if n == 1 {
+			return foundP, foundV, nil
+		}
+	}
+	return p, core.Variant{}, err
 }
 func resolveVariant(p core.Product, query string) (core.Variant, error) {
 	var result core.Variant
@@ -198,11 +236,7 @@ func (s *Service) prepare(ctx context.Context, a auth.CurrentUser, session Sessi
 			if err != nil {
 				return Proposal{}, err
 			}
-			p, err := resolveProduct(products, row.Product)
-			if err != nil {
-				return Proposal{}, err
-			}
-			v, err := resolveVariant(p, row.Variant)
+			p, v, err := resolveProductVariant(products, row.Product, row.Variant)
 			if err != nil {
 				return Proposal{}, err
 			}

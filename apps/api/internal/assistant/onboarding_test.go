@@ -217,3 +217,21 @@ func TestSetupStatusAndActions(t *testing.T) {
 		t.Fatal(data)
 	}
 }
+
+func TestResolveProductVariantInlineSize(t *testing.T) {
+	goat := core.Variant{ID: uuid.New(), Name: "Goat"}
+	fish := core.Variant{ID: uuid.New(), Name: "Catfish"}
+	products := []core.Product{{ID: uuid.New(), Name: "Pepper Soup", Variants: []core.Variant{goat, fish}}, {ID: uuid.New(), Name: "Moi Moi", Variants: []core.Variant{{ID: uuid.New(), Name: "Regular"}}}}
+	for _, query := range []string{"Pepper Soup Goat", "pepper soup (goat)", "Goat Pepper Soup"} {
+		_, v, err := resolveProductVariant(products, query, "")
+		if err != nil || v.ID != goat.ID {
+			t.Fatalf("%q: variant=%v err=%v", query, v.Name, err)
+		}
+	}
+	if _, _, err := resolveProductVariant(products, "Egusi Soup", ""); err == nil || !strings.Contains(err.Error(), "Pepper Soup") {
+		t.Fatalf("expected catalogue names in error, got %v", err)
+	}
+	if _, v, err := resolveProductVariant(products, "Moi Moi", ""); err != nil || v.Name != "Regular" {
+		t.Fatalf("single variant: %v %v", v.Name, err)
+	}
+}

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"database/sql"
+	"errors"
 	"log/slog"
 	"strings"
 
@@ -108,6 +109,10 @@ func apiErrorHandler(c *fiber.Ctx, err error) error {
 		if e.Code < 500 {
 			return httperror.Handler(c, httperror.New(e.Code, "BAD_REQUEST", e.Message))
 		}
+	}
+	var apiErr httperror.APIError
+	if errors.As(err, &apiErr) {
+		return httperror.Handler(c, err)
 	}
 	message := strings.ToLower(err.Error())
 	if strings.Contains(message, "unique") || strings.Contains(message, "duplicate key") {

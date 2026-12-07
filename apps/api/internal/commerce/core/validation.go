@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"github.com/google/uuid"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/httperror"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/organization"
@@ -145,6 +146,11 @@ func (s *Service) checkDuplicate(ctx context.Context, model any, org, exclude uu
 func mapWriteError(err error) error {
 	if err == nil {
 		return nil
+	}
+	// Application errors already carry the right status and message.
+	var apiErr httperror.APIError
+	if errors.As(err, &apiErr) {
+		return err
 	}
 	m := strings.ToLower(err.Error())
 	if err == gorm.ErrDuplicatedKey || strings.Contains(m, "unique") || strings.Contains(m, "duplicate key") {
