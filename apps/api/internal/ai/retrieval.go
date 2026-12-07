@@ -390,6 +390,31 @@ func (r retrievalEngine) BuildGrounding(ctx context.Context, session runtime.Con
 		}
 		grounding.Sources = append(grounding.Sources, GroundingSource{Name: "customer_orders", Authority: "postgresql", Confidence: 1})
 	}
+	// A question routed to products, stock or orders that found nothing there
+	// may still be answered by the merchant's business knowledge (for example
+	// "I want 60 plates" or "my order was missing a drink").
+	if !plan.FAQ && !security.Blocked && grounding.Intent != IntentOutOfScope && len(grounding.Products) == 0 && len(grounding.Inventory) == 0 && len(grounding.Orders) == 0 {
+		result, err := r.knowledge.Retrieve(ctx, KnowledgeRequest{OrganizationID: session.OrganizationID, Query: text, MaxResults: 5})
+		if err != nil {
+			return GroundingContext{}, nil, err
+		}
+		if len(result.Entries) > 0 && len(result.Unknown) == 0 {
+			grounding.Intent = IntentFAQ
+			grounding.Requested.NeedsFAQ = true
+			grounding.Requested.NeedsProducts = false
+			grounding.Requested.NeedsInventory = false
+			grounding.FAQs = result.Matches
+			grounding.Knowledge = result.Entries
+			kept := grounding.Unknowns[:0]
+			for _, unknown := range grounding.Unknowns {
+				if unknown.Kind != "product" && unknown.Kind != "inventory" {
+					kept = append(kept, unknown)
+				}
+			}
+			grounding.Unknowns = kept
+			grounding.Sources = append(grounding.Sources, GroundingSource{Name: "merchant_knowledge_entries,bot_faqs", Authority: "merchant_knowledge", Confidence: 1})
+		}
+	}
 	setConstraints(&grounding)
 	return grounding, grounding.Unknowns, nil
 }

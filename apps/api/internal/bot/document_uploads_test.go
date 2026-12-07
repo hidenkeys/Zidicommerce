@@ -232,3 +232,14 @@ func TestInferKnowledgeKindRecognisesFAQs(t *testing.T) {
 		t.Fatalf("got %s", got)
 	}
 }
+
+func TestChunkingSplitsAtPlainTitles(t *testing.T) {
+	text := "Opening hours\n\nWe open Monday to Saturday, 9am to 9pm.\n\nDelivery\nWe deliver within Lagos mainland.\n\nRefunds\n\nTell us within 2 hours."
+	chunks := chunkDocumentText("Handbook", text, documentChunkMaxLength)
+	if len(chunks) != 3 || chunks[0].Title != "Opening hours" || chunks[1].Title != "Delivery" || chunks[1].Content != "We deliver within Lagos mainland." || chunks[2].Title != "Refunds" {
+		t.Fatalf("unexpected chunks %+v", chunks)
+	}
+	if single := chunkDocumentText("Note", "We open daily", documentChunkMaxLength); len(single) != 1 || single[0].Content != "We open daily" {
+		t.Fatalf("single line lost: %+v", single)
+	}
+}

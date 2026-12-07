@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -571,11 +572,18 @@ func chunkDocumentText(sourceTitle, rawText string, maxLength int) []documentChu
 			chunks = append(chunks, documentChunkDraft{Title: title, Heading: heading, Content: part})
 		}
 	}
-	for _, block := range blocks {
-		if isDocumentHeading(block) {
+	for i, block := range blocks {
+		if isDocumentHeading(block) || (isPlainDocumentHeading(block) && i+1 < len(blocks)) {
 			flush()
 			currentHeading = normalizeDocumentHeading(block)
 			continue
+		}
+		// PDFs and pasted text often put a short title line directly above
+		// its paragraph with no blank line in between.
+		if first, rest, ok := strings.Cut(block, "\n"); ok && isPlainDocumentHeading(first) && strings.TrimSpace(rest) != "" {
+			flush()
+			currentHeading = normalizeDocumentHeading(first)
+			block = strings.TrimSpace(rest)
 		}
 		next := strings.TrimSpace(strings.Join(append(append([]string{}, buffer...), block), "\n\n"))
 		if buffer != nil && utf8.RuneCountInString(next) > maxLength {
@@ -643,6 +651,21 @@ func isDocumentHeading(block string) bool {
 		return false
 	}
 	return strings.HasPrefix(block, "#") || strings.HasSuffix(block, ":")
+}
+
+// isPlainDocumentHeading recognises a short title line such as "Opening hours"
+// or "Refund policy": a few words, no sentence punctuation.
+func isPlainDocumentHeading(line string) bool {
+	line = strings.TrimSpace(line)
+	if line == "" || strings.Contains(line, "\n") || utf8.RuneCountInString(line) > 60 {
+		return false
+	}
+	words := strings.Fields(line)
+	if len(words) > 6 || strings.ContainsAny(line[len(line)-1:], ".?!,;") {
+		return false
+	}
+	first := []rune(words[0])[0]
+	return unicode.IsUpper(first) || unicode.IsDigit(first)
 }
 
 func normalizeDocumentHeading(block string) string {

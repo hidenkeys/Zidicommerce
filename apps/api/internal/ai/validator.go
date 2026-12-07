@@ -143,8 +143,26 @@ func validateUnsupportedPolicyClaims(normalized string, grounding GroundingConte
 			continue
 		}
 		grounded := false
+		evidenceMentions := func(text string) bool {
+			text = normalizeAIText(text)
+			if strings.Contains(text, kind) {
+				return true
+			}
+			for _, term := range terms {
+				if strings.Contains(text, term) {
+					return true
+				}
+			}
+			return false
+		}
 		for _, faq := range grounding.FAQs {
-			if faq.Category == kind || strings.Contains(normalizeAIText(faq.Question+" "+faq.Answer), kind) {
+			if faq.Category == kind || evidenceMentions(faq.Question+" "+faq.Answer) {
+				grounded = true
+				break
+			}
+		}
+		for _, entry := range grounding.Knowledge {
+			if evidenceMentions(entry.Title + " " + entry.Answer) {
 				grounded = true
 				break
 			}
@@ -775,6 +793,9 @@ func validateKnowledgeAnswer(answer string, g GroundingContext, result Validatio
 	for _, entry := range g.Knowledge {
 		evidence += " " + entry.Answer
 	}
+	if flipsNegativeKnowledge(answer, evidence) {
+		return result.add("contradictory_knowledge_condition")
+	}
 	normalized := normalizeAnswerFactText(answer)
 	source := normalizeAnswerFactText(evidence)
 	for _, n := range numbersInText(normalizeAIText(answer)) {
@@ -803,13 +824,144 @@ func validateKnowledgeAnswer(answer string, g GroundingContext, result Validatio
 			return result
 		}
 	}
+	// A short summary need not repeat the evidence; most of what it says must
+	// come from the evidence (with weekday ranges expanded) or the question.
+	if knowledgeAnswerSupport(normalized, normalizeAnswerFactText(expandWeekdayRanges(evidence)+" "+g.Requested.RawText)) >= 0.7 {
+		return result
+	}
 	return result.add("unsupported_knowledge_answer")
+}
+
+var weekdays = []string{"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"}
+
+// expandWeekdayRanges appends every day inside ranges such as "Monday to
+// Saturday" or "Mon - Fri", so "we close at 9pm on Friday" is supported.
+func expandWeekdayRanges(text string) string {
+	lower := strings.ToLower(text)
+	index := func(word string) int {
+		for i, day := range weekdays {
+			if word == day || (len(word) >= 3 && strings.HasPrefix(day, word)) {
+				return i
+			}
+		}
+		return -1
+	}
+	pattern := regexp.MustCompile(`([a-z]+)\s*(?:to|-|–|through|till|until)\s*([a-z]+)`)
+	extra := []string{}
+	for _, m := range pattern.FindAllStringSubmatch(lower, -1) {
+		from, to := index(m[1]), index(m[2])
+		if from < 0 || to < 0 {
+			continue
+		}
+		for i := from; ; i = (i + 1) % 7 {
+			extra = append(extra, weekdays[i])
+			if i == to {
+				break
+			}
+		}
+	}
+	if len(extra) == 0 {
+		return text
+	}
+	return text + " " + strings.Join(extra, " ")
+}
+
+func knowledgeAnswerSupport(normalizedAnswer, normalizedEvidence string) float64 {
+	evidence := tokenSetAI(normalizedEvidence)
+	meaningful, supported := 0, 0
+	for token := range tokenSetAI(normalizedAnswer) {
+		if len(token) < 3 || commonFAQToken(token) || knowledgeFillerToken(token) {
+			continue
+		}
+		meaningful++
+		if _, ok := evidence[token]; ok {
+			supported++
+			continue
+		}
+		for candidate := range evidence {
+			if len(token) > 4 && len(candidate) > 4 && (strings.HasPrefix(candidate, token[:len(token)-1]) || strings.HasPrefix(token, candidate[:len(candidate)-1])) {
+				supported++
+				break
+			}
+		}
+	}
+	if meaningful == 0 {
+		return 1
+	}
+	return float64(supported) / float64(meaningful)
+}
+
+func knowledgeFillerToken(token string) bool {
+	switch token {
+	case "yes", "not", "can", "will", "please", "just", "also", "then", "need", "needs", "have", "has", "let", "know", "would", "should", "may", "must", "any", "all", "only", "here", "there", "what", "when", "how", "which", "them", "their", "its", "it's", "we're", "don't", "can't", "isn't", "usually", "typically", "currently", "simply", "sure", "happy", "help":
+		return true
+	}
+	return false
 }
 
 func containsWord(text, word string) bool {
 	for _, token := range strings.Fields(text) {
 		if token == word {
 			return true
+		}
+	}
+	return false
+}
+
+var negationWords = []string{"not", "no", "don't", "dont", "doesn't", "won't", "cannot", "can't", "cant", "never", "closed", "unavailable", "isn't", "aren't", "without", "only"}
+
+func hasNegation(text string) bool {
+	for _, token := range strings.Fields(strings.ToLower(strings.NewReplacer("’", "'", ",", " ", ".", " ", "!", " ", "?", " ").Replace(text))) {
+		for _, word := range negationWords {
+			if token == word {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// flipsNegativeKnowledge reports a reply sentence that restates a negative
+// merchant rule ("We do not deliver to Lekki", "closed on Sundays") without
+// any negation, e.g. "Yes, we deliver to Lekki".
+func flipsNegativeKnowledge(answer, evidence string) bool {
+	split := func(text string) []string {
+		return regexp.MustCompile(`[.!?\n]+`).Split(text, -1)
+	}
+	content := func(text string) map[string]struct{} {
+		out := map[string]struct{}{}
+		for token := range tokenSetAI(normalizeAIText(text)) {
+			if len(token) >= 3 && !commonFAQToken(token) && !knowledgeFillerToken(token) {
+				out[token] = struct{}{}
+			}
+		}
+		return out
+	}
+	for _, rule := range split(evidence) {
+		if !hasNegation(rule) {
+			continue
+		}
+		ruleTokens := content(rule)
+		for word := range ruleTokens {
+			for _, neg := range negationWords {
+				if word == neg {
+					delete(ruleTokens, word)
+				}
+			}
+		}
+		for _, sentence := range split(answer) {
+			if strings.TrimSpace(sentence) == "" || hasNegation(sentence) {
+				continue
+			}
+			overlap := 0
+			for token := range content(sentence) {
+				if _, ok := ruleTokens[token]; ok {
+					overlap++
+				}
+			}
+			if overlap >= 2 {
+				return true
+			}
 		}
 	}
 	return false
