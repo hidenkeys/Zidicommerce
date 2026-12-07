@@ -226,6 +226,15 @@ func main() {
 			}
 		}()
 	}
+	// Re-split documents saved by an older chunker; skips merchant-edited knowledge.
+	go func() {
+		result, err := botService.RechunkDocumentSources(ctx, 0)
+		if err != nil {
+			log.Warn("document re-chunk failed", "error", err)
+			return
+		}
+		log.Info("document re-chunk finished", "rechunked", result.Rechunked, "skipped", result.Skipped)
+	}()
 	jobService.Start(ctx, 2*time.Second, 25)
 
 	// The field-service pilot tenant is seeded only when explicitly enabled. The
