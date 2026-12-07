@@ -216,7 +216,7 @@ test('failed optimistic message keeps attachment names and retries the same requ
 });
 test('applying onboarding catalogue collapses chat into counts and inventory next step', () => {
   const d = driver('../onboarding/ZidiOnboarding'); let applied = 0;
-  const props = { catalogueComplete: false, canManageSetup: true, onApplied() { applied++; } };
+  const props = { catalogueComplete: false, canManageSetup: true, hasActiveStore: true, onApplied() { applied++; } };
   let tree = d.render(d.module.ZidiOnboarding, props);
   const chat = nodes(tree, node => node.props?.surface === 'onboarding')[0];
   assert.equal(chat.props.page, 'setup/catalogue');
@@ -224,7 +224,7 @@ test('applying onboarding catalogue collapses chat into counts and inventory nex
   tree = d.render(d.module.ZidiOnboarding, { ...props, catalogueComplete: true });
   assert.equal(applied, 1);
   assert.equal(nodes(tree, node => node.props?.surface === 'onboarding').length, 0);
-  assert.ok(nodes(tree, node => node.props?.children === '1 categories · 2 products · 2 variants').length);
+  assert.ok(nodes(tree, node => node.props?.children === '1 category · 2 products · 2 variants').length);
   const next = nodes(tree, node => node.props?.children === 'Next: set inventory')[0];
   assert.equal(next.props.to, '/inventory');
 });
@@ -257,4 +257,35 @@ test('flow studio sends the initial composed request once with its page and chos
     assert.equal(requests[0][1], props.initialMessage);
     assert.equal(requests[0][3], '/journeys/new');
   });
+});
+
+for (const status of [400, 422, 500, undefined]) {
+  test(`failed message status ${status} offers the appropriate recovery`, async () => {
+    await withStorage(async () => {
+      const d = driver('ZidiChat', { effects: true, api: fakeApi({ send: async () => { throw Object.assign(new Error('Check the product name'), { status }); } }) });
+      d.render(d.module.ZidiChat, chatProps); await d.flush();
+      let tree = d.render(d.module.ZidiChat, chatProps);
+      nodes(tree, node => node.props?.placeholder?.includes('Ask Zidi'))[0].props.onChange({ target: { value: 'Change rice' } });
+      tree = d.render(d.module.ZidiChat, chatProps);
+      nodes(tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} });
+      await new Promise(resolve => setImmediate(resolve));
+      tree = d.render(d.module.ZidiChat, chatProps);
+      const html = renderToStaticMarkup(tree);
+      assert.match(html, /Message not sent: Check the product name/);
+      if (status && status < 500) {
+        assert.match(html, /Edit message/); assert.doesNotMatch(html, /Retry message/);
+        nodes(tree, node => node.props?.message?.delivery === 'failed')[0].props.onEdit();
+        tree = d.render(d.module.ZidiChat, chatProps);
+        assert.equal(nodes(tree, node => node.props?.placeholder?.includes('Ask Zidi'))[0].props.value, 'Change rice');
+      } else { assert.match(html, /Retry message/); assert.doesNotMatch(html, /Edit message/); }
+    });
+  });
+}
+test('catalogue import directs merchants without a store to add one', () => {
+  const d = driver('../onboarding/ZidiOnboarding');
+  const props = { catalogueComplete: false, canManageSetup: true, hasActiveStore: false, onApplied() {} };
+  let tree = d.render(d.module.ZidiOnboarding, props);
+  nodes(tree, node => node.props?.surface === 'onboarding')[0].props.onApplied({ products_created: 1 });
+  tree = d.render(d.module.ZidiOnboarding, props);
+  assert.equal(nodes(tree, node => node.props?.children === 'Next: add a store')[0].props.to, '/stores');
 });

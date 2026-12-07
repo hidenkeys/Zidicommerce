@@ -126,8 +126,11 @@ func (s *Service) CreateOrganization(ctx context.Context, actor auth.CurrentUser
 		return organization.Organization{}, httperror.Forbidden("Only platform administrators can create organizations")
 	}
 	input.normalize()
+	if err := validateOrganization(input); err != nil {
+		return organization.Organization{}, err
+	}
 	if input.Name == "" || input.Slug == "" {
-		return organization.Organization{}, httperror.BadRequest("Organization name and slug are required")
+		return organization.Organization{}, httperror.BadRequest("Organization name and workspace address are required")
 	}
 
 	org := organization.Organization{
@@ -182,6 +185,9 @@ func (s *Service) UpdateOrganization(ctx context.Context, actor auth.CurrentUser
 		return organization.Organization{}, err
 	}
 	input.normalize()
+	if err := validateOrganization(input); err != nil {
+		return organization.Organization{}, err
+	}
 	updates := map[string]any{
 		"updated_at": s.now(),
 	}
@@ -233,9 +239,17 @@ func (s *Service) UpdateOrganization(ctx context.Context, actor auth.CurrentUser
 
 func (s *Service) CreateStore(ctx context.Context, actor auth.CurrentUser, input StoreInput) (Store, error) {
 	if err := s.authorize(ctx, actor, authz.PermissionStoresCreate, "store", nil); err != nil {
-		return Store{}, err
+		return Store{}, mapWriteError(err)
 	}
 	input.normalize()
+	if input.Code != "" {
+		if err := s.checkDuplicate(ctx, &Store{}, actor.OrganizationID, uuid.Nil, "code", input.Code, "A store with this code already exists"); err != nil {
+			return Store{}, err
+		}
+	}
+	if err := validateStore(input); err != nil {
+		return Store{}, mapWriteError(err)
+	}
 	if input.Name == "" || input.Code == "" {
 		return Store{}, httperror.BadRequest("Store name and code are required")
 	}
@@ -259,7 +273,7 @@ func (s *Service) CreateStore(ctx context.Context, actor auth.CurrentUser, input
 		return s.replaceStoreConfig(tx, actor.OrganizationID, store.ID, input.Hours, input.FulfilmentModes)
 	})
 	if err != nil {
-		return Store{}, err
+		return Store{}, mapWriteError(err)
 	}
 	return s.GetStore(ctx, actor, store.ID)
 }
@@ -282,29 +296,50 @@ func (s *Service) GetStore(ctx context.Context, actor auth.CurrentUser, storeID 
 
 func (s *Service) UpdateStore(ctx context.Context, actor auth.CurrentUser, storeID uuid.UUID, input StoreInput) (Store, error) {
 	if err := s.ensureStoreAccessible(ctx, actor, storeID, authz.PermissionStoresUpdate); err != nil {
-		return Store{}, err
+		return Store{}, mapWriteError(err)
 	}
 	store, err := s.GetStore(ctx, actor, storeID)
 	if err != nil {
-		return Store{}, err
+		return Store{}, mapWriteError(err)
 	}
 	input.normalize()
+	if input.has("code", input.Code != "") {
+		if err := s.checkDuplicate(ctx, &Store{}, actor.OrganizationID, storeID, "code", input.Code, "A store with this code already exists"); err != nil {
+			return Store{}, err
+		}
+	}
+	if err := validateStore(input); err != nil {
+		return Store{}, mapWriteError(err)
+	}
+	if (input.has("name", false) && input.Name == "") || (input.has("code", false) && input.Code == "") {
+		return Store{}, httperror.BadRequest("Store name and code cannot be blank")
+	}
 	updates := map[string]any{"updated_at": s.now()}
-	if input.Name != "" {
+	if input.has("name", input.Name != "") {
 		updates["name"] = input.Name
 	}
-	if input.Code != "" {
+	if input.has("code", input.Code != "") {
 		updates["code"] = input.Code
 	}
-	if input.Status != "" {
+	if input.has("status", input.Status != "") {
 		updates["status"] = input.Status
 	}
-	updates["address"] = input.Address
-	updates["city"] = input.City
-	updates["country"] = input.Country
-	updates["latitude"] = input.Latitude
-	updates["longitude"] = input.Longitude
-	if input.Metadata != "" {
+	if input.has("address", input.Address != "") {
+		updates["address"] = input.Address
+	}
+	if input.has("city", input.City != "") {
+		updates["city"] = input.City
+	}
+	if input.has("country", input.Country != "") {
+		updates["country"] = input.Country
+	}
+	if input.has("latitude", input.Latitude != nil) {
+		updates["latitude"] = input.Latitude
+	}
+	if input.has("longitude", input.Longitude != nil) {
+		updates["longitude"] = input.Longitude
+	}
+	if input.has("metadata", input.Metadata != "") {
 		updates["metadata"] = jsonObject(input.Metadata)
 	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -317,25 +352,39 @@ func (s *Service) UpdateStore(ctx context.Context, actor auth.CurrentUser, store
 		return nil
 	})
 	if err != nil {
-		return Store{}, err
+		return Store{}, mapWriteError(err)
 	}
 	return s.GetStore(ctx, actor, storeID)
 }
 
 func (s *Service) SetStoreStatus(ctx context.Context, actor auth.CurrentUser, storeID uuid.UUID, status string) (Store, error) {
-	return s.UpdateStore(ctx, actor, storeID, StoreInput{Status: status})
+	if err := validateStore(StoreInput{Status: status}); err != nil {
+		return Store{}, mapWriteError(err)
+	}
+	if err := s.ensureStoreAccessible(ctx, actor, storeID, authz.PermissionStoresUpdate); err != nil {
+		return Store{}, mapWriteError(err)
+	}
+	if err := s.db.WithContext(ctx).Model(&Store{}).Where("organization_id = ? AND id = ?", actor.OrganizationID, storeID).Update("status", status).Error; err != nil {
+		return Store{}, mapWriteError(err)
+	}
+	return s.GetStore(ctx, actor, storeID)
 }
 
 func (s *Service) CreateCategory(ctx context.Context, actor auth.CurrentUser, input CategoryInput) (Category, error) {
 	if err := s.authorize(ctx, actor, authz.PermissionCatalogueManage, "catalogue_category", nil); err != nil {
-		return Category{}, err
+		return Category{}, mapWriteError(err)
 	}
 	input.normalize()
+	if input.Slug != "" {
+		if err := s.checkDuplicate(ctx, &Category{}, actor.OrganizationID, uuid.Nil, "slug", input.Slug, "A category with this slug already exists"); err != nil {
+			return Category{}, err
+		}
+	}
 	if input.Name == "" || input.Slug == "" {
 		return Category{}, httperror.BadRequest("Category name and slug are required")
 	}
 	category := Category{ID: uuid.New(), OrganizationID: actor.OrganizationID, Name: input.Name, Slug: input.Slug, SortOrder: input.SortOrder, Status: defaultString(input.Status, StatusActive)}
-	return category, s.db.WithContext(ctx).Create(&category).Error
+	return category, mapWriteError(s.db.WithContext(ctx).Create(&category).Error)
 }
 
 func (s *Service) ListCategories(ctx context.Context, actor auth.CurrentUser) ([]Category, error) {
@@ -349,9 +398,17 @@ func (s *Service) ListCategories(ctx context.Context, actor auth.CurrentUser) ([
 
 func (s *Service) CreateProduct(ctx context.Context, actor auth.CurrentUser, input ProductInput) (Product, error) {
 	if err := s.authorize(ctx, actor, authz.PermissionCatalogueManage, "product", nil); err != nil {
-		return Product{}, err
+		return Product{}, mapWriteError(err)
 	}
 	input.normalize()
+	if input.Slug != "" {
+		if err := s.checkDuplicate(ctx, &Product{}, actor.OrganizationID, uuid.Nil, "slug", input.Slug, "A product with this slug already exists"); err != nil {
+			return Product{}, err
+		}
+	}
+	if err := s.validateProduct(ctx, actor.OrganizationID, input); err != nil {
+		return Product{}, mapWriteError(err)
+	}
 	if input.Name == "" || input.Slug == "" {
 		return Product{}, httperror.BadRequest("Product name and slug are required")
 	}
@@ -364,6 +421,18 @@ func (s *Service) CreateProduct(ctx context.Context, actor auth.CurrentUser, inp
 		Description:    input.Description,
 		Status:         defaultString(input.Status, "draft"),
 		Metadata:       jsonObject(input.Metadata),
+	}
+	names := map[string]bool{}
+	for index := range input.Variants {
+		v := &input.Variants[index]
+		if err := s.validateVariant(ctx, actor.OrganizationID, product.ID, uuid.Nil, v); err != nil {
+			return Product{}, err
+		}
+		key := strings.ToLower(v.Name)
+		if names[key] {
+			return Product{}, httperror.BadRequest("Variant names must be unique within a product")
+		}
+		names[key] = true
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&product).Error; err != nil {
@@ -402,7 +471,7 @@ func (s *Service) CreateProduct(ctx context.Context, actor auth.CurrentUser, inp
 		return nil
 	})
 	if err != nil {
-		return Product{}, err
+		return Product{}, mapWriteError(err)
 	}
 	return s.GetProduct(ctx, actor, product.ID)
 }
@@ -423,7 +492,7 @@ func (s *Service) ListProducts(ctx context.Context, actor auth.CurrentUser) ([]P
 
 func (s *Service) GetProduct(ctx context.Context, actor auth.CurrentUser, productID uuid.UUID) (Product, error) {
 	if err := s.authorize(ctx, actor, authz.PermissionCatalogueView, "product", &productID); err != nil {
-		return Product{}, err
+		return Product{}, mapWriteError(err)
 	}
 	var product Product
 	err := s.db.WithContext(ctx).
@@ -436,7 +505,7 @@ func (s *Service) GetProduct(ctx context.Context, actor auth.CurrentUser, produc
 
 func (s *Service) GetVariant(ctx context.Context, actor auth.CurrentUser, variantID uuid.UUID) (Variant, error) {
 	if err := s.authorize(ctx, actor, authz.PermissionCatalogueView, "variant", &variantID); err != nil {
-		return Variant{}, err
+		return Variant{}, mapWriteError(err)
 	}
 	var variant Variant
 	err := s.db.WithContext(ctx).
@@ -448,13 +517,21 @@ func (s *Service) GetVariant(ctx context.Context, actor auth.CurrentUser, varian
 
 func (s *Service) UpdateProduct(ctx context.Context, actor auth.CurrentUser, productID uuid.UUID, input ProductInput) (Product, error) {
 	if err := s.authorize(ctx, actor, authz.PermissionCatalogueManage, "product", &productID); err != nil {
-		return Product{}, err
+		return Product{}, mapWriteError(err)
 	}
 	product, err := s.GetProduct(ctx, actor, productID)
 	if err != nil {
-		return Product{}, err
+		return Product{}, mapWriteError(err)
 	}
 	input.normalize()
+	if input.Slug != "" {
+		if err := s.checkDuplicate(ctx, &Product{}, actor.OrganizationID, productID, "slug", input.Slug, "A product with this slug already exists"); err != nil {
+			return Product{}, err
+		}
+	}
+	if err := s.validateProduct(ctx, actor.OrganizationID, input); err != nil {
+		return Product{}, mapWriteError(err)
+	}
 	updates := map[string]any{"updated_at": s.now()}
 	if input.Name != "" {
 		updates["name"] = input.Name
@@ -477,29 +554,32 @@ func (s *Service) UpdateProduct(ctx context.Context, actor auth.CurrentUser, pro
 		updates["metadata"] = jsonObject(input.Metadata)
 	}
 	if err := s.db.WithContext(ctx).Model(&product).Updates(updates).Error; err != nil {
-		return Product{}, err
+		return Product{}, mapWriteError(err)
 	}
 	return s.GetProduct(ctx, actor, productID)
 }
 
 func (s *Service) CreateVariant(ctx context.Context, actor auth.CurrentUser, productID uuid.UUID, input VariantInput) (Variant, error) {
 	if err := s.authorize(ctx, actor, authz.PermissionCatalogueManage, "product", &productID); err != nil {
-		return Variant{}, err
+		return Variant{}, mapWriteError(err)
 	}
 	if _, err := s.GetProduct(ctx, actor, productID); err != nil {
-		return Variant{}, err
+		return Variant{}, mapWriteError(err)
+	}
+	if err := s.validateVariant(ctx, actor.OrganizationID, productID, uuid.Nil, &input); err != nil {
+		return Variant{}, mapWriteError(err)
 	}
 	input.normalize()
 	if input.SKU == "" || input.Name == "" || input.PriceMinor < 0 {
 		return Variant{}, httperror.BadRequest("Variant sku, name, and non-negative price are required")
 	}
 	variant := Variant{ID: uuid.New(), OrganizationID: actor.OrganizationID, ProductID: productID, SKU: input.SKU, Name: input.Name, PriceMinor: input.PriceMinor, Currency: defaultString(input.Currency, "NGN"), Status: defaultString(input.Status, StatusActive), Metadata: jsonObject(input.Metadata)}
-	return variant, s.db.WithContext(ctx).Create(&variant).Error
+	return variant, mapWriteError(s.db.WithContext(ctx).Create(&variant).Error)
 }
 
 func (s *Service) UpdateVariant(ctx context.Context, actor auth.CurrentUser, variantID uuid.UUID, input VariantUpdateInput) (Variant, error) {
 	if err := s.authorize(ctx, actor, authz.PermissionCatalogueManage, "variant", &variantID); err != nil {
-		return Variant{}, err
+		return Variant{}, mapWriteError(err)
 	}
 	var variant Variant
 	if err := s.db.WithContext(ctx).Where("organization_id = ? AND id = ?", actor.OrganizationID, variantID).First(&variant).Error; err != nil {
@@ -511,26 +591,33 @@ func (s *Service) UpdateVariant(ctx context.Context, actor auth.CurrentUser, var
 		if name == "" {
 			return Variant{}, httperror.BadRequest("Variant name is required")
 		}
+		var n int64
+		if err := s.db.WithContext(ctx).Model(&Variant{}).Where("organization_id = ? AND product_id = ? AND id <> ? AND lower(name) = ?", actor.OrganizationID, variant.ProductID, variantID, strings.ToLower(name)).Count(&n).Error; err != nil {
+			return Variant{}, mapWriteError(err)
+		}
+		if n > 0 {
+			return Variant{}, httperror.BadRequest("Variant names must be unique within a product")
+		}
 		updates["name"] = name
 	}
 	if input.PriceMinor != nil {
-		if *input.PriceMinor < 0 {
+		if *input.PriceMinor < 0 || *input.PriceMinor > 1e12 {
 			return Variant{}, httperror.BadRequest("Variant price cannot be negative")
 		}
 		updates["price_minor"] = *input.PriceMinor
 	}
 	if input.Status != nil {
 		status := strings.ToLower(strings.TrimSpace(*input.Status))
-		if status != StatusActive && status != StatusInactive {
+		if !validStatus(status) || status == "" {
 			return Variant{}, httperror.BadRequest("Variant status is not valid")
 		}
 		updates["status"] = status
 	}
 	if err := s.db.WithContext(ctx).Model(&variant).Updates(updates).Error; err != nil {
-		return Variant{}, err
+		return Variant{}, mapWriteError(err)
 	}
 	if err := s.db.WithContext(ctx).Where("organization_id = ? AND id = ?", actor.OrganizationID, variantID).First(&variant).Error; err != nil {
-		return Variant{}, err
+		return Variant{}, mapWriteError(err)
 	}
 	return variant, nil
 }

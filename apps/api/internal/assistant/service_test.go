@@ -412,7 +412,7 @@ func TestLiveToolOrchestrationAndExtraction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if turn.Messages[1].Content != "No stores yet." || len(f.requests) != 2 || len(f.requests[0].Tools) != 15 {
+	if turn.Messages[1].Content != "No stores yet." || len(f.requests) != 2 || len(f.requests[0].Tools) != 16 {
 		t.Fatal("tool loop did not run")
 	}
 	last := f.requests[1].Messages[len(f.requests[1].Messages)-1]
@@ -514,11 +514,13 @@ func TestProviderReservationUnknownCostAndRoleToolRefusal(t *testing.T) {
 	s2, viewer := fixture(t)
 	viewer.Role = authz.Viewer
 	s2.options.Mock = false
-	f := &fakeProvider{responses: []provider.ChatResponse{{Message: provider.Message{ToolCalls: []provider.ToolCall{{Function: provider.ToolCallFunction{Name: "draft_catalogue_import"}}}}, Usage: provider.Usage{CostUSD: 0.01}}}}
+	f := &fakeProvider{responses: []provider.ChatResponse{{Message: provider.Message{ToolCalls: []provider.ToolCall{{Function: provider.ToolCallFunction{Name: "draft_catalogue_import"}}}}, Usage: provider.Usage{CostUSD: 0.01}}, {Message: provider.Message{Content: "You do not have permission."}, Usage: provider.Usage{CostKnown: true}}}}
 	s2.chat = f
 	session := sessionFor(t, s2, viewer)
 	_, err = s2.Chat(ctx, viewer, session.ID, MessageInput{Text: "help with a menu"})
-	status(t, err, 403)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tool := range f.requests[0].Tools {
 		if tool.Function.Name == "draft_catalogue_import" {
 			t.Fatal("write tool sent for viewer")

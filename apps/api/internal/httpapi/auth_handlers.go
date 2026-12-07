@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"database/sql"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -66,19 +67,26 @@ func registerHandler(service *auth.Service) fiber.Handler {
 	}
 }
 
-func meHandler(c *fiber.Ctx) error {
-	user, err := auth.GetCurrentUser(c)
-	if err != nil {
-		return err
-	}
-
-	return c.JSON(fiber.Map{
-		"data": fiber.Map{
+func meHandler(db *sql.DB) fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		user, err := auth.GetCurrentUser(c)
+		if err != nil {
+			return err
+		}
+		data := fiber.Map{
 			"id":              user.ID,
 			"organization_id": user.OrganizationID,
 			"role":            user.Role,
-		},
-	})
+		}
+		// Profile fields are for display only; a lookup failure must not break the session.
+		if db != nil {
+			var email, first, last sql.NullString
+			if db.QueryRowContext(c.UserContext(), "SELECT email, first_name, last_name FROM users WHERE id = $1", user.ID).Scan(&email, &first, &last) == nil {
+				data["email"], data["first_name"], data["last_name"] = email.String, first.String, last.String
+			}
+		}
+		return c.JSON(fiber.Map{"data": data})
+	}
 }
 
 func registerGoogle(router fiber.Router, service *auth.Service, clientIDs string) {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Minus, X } from 'lucide-react';
-import { useAuth } from '../../auth';
+import { hasOrganization, useAuth } from '../../auth';
 import { Badge, Button, IconButton } from '../ui';
 import { ZidiCommerceSymbol } from '../brand/ZidiCommerceLogo';
 import { ZidiChat } from './ZidiChat';
@@ -11,6 +11,11 @@ import { useZidi } from './ZidiProvider';
 import './launcher.css';
 
 export function ZidiLauncher() {
+  const { user } = useAuth();
+  return hasOrganization(user) ? <OrganizationZidiLauncher /> : null;
+}
+
+function OrganizationZidiLauncher() {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const { open, activated, request, openZidi, closeZidi } = useZidi();

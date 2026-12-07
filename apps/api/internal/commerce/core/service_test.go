@@ -2017,3 +2017,120 @@ func TestRecordNotificationRequiresAddressAndAtomicDeliveryJob(t *testing.T) {
 		t.Fatalf("orphaned row after failed enqueue: %d %v", rows, err)
 	}
 }
+
+func TestStorePartialLocationAndStatus(t *testing.T) {
+	f := newCommerceFixture(t, 0)
+	ctx := context.Background()
+	lat, lon := 6.5, 3.4
+	if _, err := f.service.UpdateStore(ctx, f.actor, f.store.ID, StoreInput{City: "Lagos", Country: "NG", Latitude: &lat, Longitude: &lon}); err != nil {
+		t.Fatal(err)
+	}
+	var input StoreInput
+	if err := json.Unmarshal([]byte(`{"name":"Renamed"}`), &input); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.service.UpdateStore(ctx, f.actor, f.store.ID, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Address != "1 Test Road" || got.City != "Lagos" || got.Latitude == nil || *got.Latitude != lat {
+		t.Fatalf("location lost: %+v", got)
+	}
+	got, err = f.service.SetStoreStatus(ctx, f.actor, f.store.ID, "inactive")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Country != "NG" || got.Longitude == nil {
+		t.Fatal("status update lost location")
+	}
+	if err := json.Unmarshal([]byte(`{"address":"","city":null,"latitude":null}`), &input); err != nil {
+		t.Fatal(err)
+	}
+	got, err = f.service.UpdateStore(ctx, f.actor, f.store.ID, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Address != "" || got.City != "" || got.Latitude != nil || got.Longitude == nil {
+		t.Fatalf("explicit clear failed: %+v", got)
+	}
+}
+
+func TestOrganizationValidation(t *testing.T) {
+	for _, i := range []OrganizationInput{{Country: "ZZZZ"}, {Currency: "XX1"}, {Timezone: "Mars/Olympus"}, {Name: strings.Repeat("é", 201)}, {Slug: "ab"}, {Slug: "admin"}, {ContactEmail: "bad"}, {ContactPhone: "123abc456789"}, {ContactPhone: "123"}} {
+		if err := validateOrganization(i); err == nil {
+			t.Fatalf("accepted %+v", i)
+		}
+	}
+	for _, currency := range []string{"NGN", "USD", "GBP", "EUR", "GHS", "KES", "ZAR", "XOF", "XAF", "EGP", "CAD", "AUD"} {
+		if err := validateOrganization(OrganizationInput{Name: "Merchant", Slug: "my-shop", Country: "NG", Currency: currency, Timezone: "Africa/Lagos", ContactEmail: "a@example.com", ContactPhone: "+234 (800) 123-4567"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestCatalogueAndStoreValidation(t *testing.T) {
+	f := newCommerceFixture(t, 0)
+	ctx := context.Background()
+	lat := 91.0
+	for _, i := range []StoreInput{{Status: "broken"}, {Latitude: &lat}, {Hours: []StoreHourInput{{DayOfWeek: 9}}}, {Hours: []StoreHourInput{{DayOfWeek: 1, OpensAt: "25:99", ClosesAt: "26:00"}}}, {Hours: []StoreHourInput{{DayOfWeek: 1, OpensAt: "10:00", ClosesAt: "09:00"}}}, {Hours: []StoreHourInput{{DayOfWeek: 1, IsClosed: true}, {DayOfWeek: 1, IsClosed: true}}}, {FulfilmentModes: []StoreFulfilmentModeInput{{Mode: FulfilmentPickup, DeliveryFeeMinor: -1}}}, {FulfilmentModes: []StoreFulfilmentModeInput{{Mode: FulfilmentPickup}, {Mode: FulfilmentPickup}}}} {
+		if _, err := f.service.UpdateStore(ctx, f.actor, f.store.ID, i); err == nil {
+			t.Fatalf("accepted %+v", i)
+		}
+	}
+	if _, err := f.service.CreateStore(ctx, f.actor, StoreInput{Name: "Duplicate", Code: f.store.Code}); err == nil {
+		t.Fatal("duplicate code accepted")
+	}
+	if _, err := f.service.CreateProduct(ctx, f.actor, ProductInput{Name: "Bad", Slug: "bad", Status: "broken"}); err == nil {
+		t.Fatal("bad status accepted")
+	}
+	foreign := uuid.New()
+	if _, err := f.service.CreateProduct(ctx, f.actor, ProductInput{Name: "Bad", Slug: "bad", CategoryID: &foreign}); err == nil {
+		t.Fatal("foreign category accepted")
+	}
+	for _, i := range []VariantInput{{SKU: "X", Name: "Foreign", Currency: "USD"}, {SKU: "X", Name: "Expensive", PriceMinor: 1e12 + 1}, {SKU: "X", Name: f.variant.Name}, {SKU: "X", Name: "Bad", Status: "broken"}} {
+		if _, err := f.service.CreateVariant(ctx, f.actor, f.product.ID, i); err == nil {
+			t.Fatalf("accepted %+v", i)
+		}
+	}
+	v, err := f.service.CreateVariant(ctx, f.actor, f.product.ID, VariantInput{SKU: "NEW", Name: "New"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Currency != "NGN" {
+		t.Fatal("wrong default currency")
+	}
+}
+
+func TestValidationHTTPStatusesAndOrganizationCurrency(t *testing.T) {
+	f := newCommerceFixture(t, 0)
+	ctx := context.Background()
+	assertStatus := func(err error, status int) {
+		t.Helper()
+		e, ok := err.(httperror.APIError)
+		if !ok || e.StatusCode != status {
+			t.Fatalf("expected %d, got %v", status, err)
+		}
+	}
+	_, err := f.service.CreateStore(ctx, f.actor, StoreInput{Name: "Again", Code: f.store.Code})
+	assertStatus(err, 409)
+	_, err = f.service.CreateCategory(ctx, f.actor, CategoryInput{Name: "Again", Slug: "drinks"})
+	assertStatus(err, 409)
+	_, err = f.service.CreateProduct(ctx, f.actor, ProductInput{Name: "Again", Slug: f.product.Slug})
+	assertStatus(err, 409)
+	_, err = f.service.CreateProduct(ctx, f.actor, ProductInput{Name: "Variants", Slug: "variants", Variants: []VariantInput{{SKU: "ONE", Name: "Same"}, {SKU: "TWO", Name: "same"}}})
+	assertStatus(err, 400)
+	if err := f.db.Model(&organization.Organization{}).Where("id = ?", f.actor.OrganizationID).Update("currency", "GBP").Error; err != nil {
+		t.Fatal(err)
+	}
+	v, err := f.service.CreateVariant(ctx, f.actor, f.product.ID, VariantInput{SKU: "GBP", Name: "Pounds"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Currency != "GBP" {
+		t.Fatalf("got currency %s", v.Currency)
+	}
+	_, _, err = f.service.OnboardOrganization(ctx, auth.CurrentUser{ID: uuid.New()}, OrganizationInput{Name: "Test", Slug: "admin"})
+	assertStatus(err, 400)
+	_, err = f.service.UpdateOrganization(ctx, f.actor, f.actor.OrganizationID, OrganizationInput{Timezone: "Mars/Olympus"})
+	assertStatus(err, 400)
+}

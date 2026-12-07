@@ -3,6 +3,7 @@ package httpapi
 import (
 	"database/sql"
 	"log/slog"
+	"strings"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/cors"
@@ -46,7 +47,7 @@ func New(deps Dependencies) *fiber.App {
 	app := fiber.New(fiber.Config{
 		AppName:      deps.Config.AppName,
 		BodyLimit:    15 * 1024 * 1024,
-		ErrorHandler: httperror.Handler,
+		ErrorHandler: apiErrorHandler,
 	})
 
 	app.Use(requestLogger(deps.Logger))
@@ -74,7 +75,7 @@ func New(deps Dependencies) *fiber.App {
 	}
 
 	protected := v1.Group("", auth.Middleware(deps.TokenManager, deps.SessionRoles))
-	protected.Get("/auth/me", meHandler)
+	protected.Get("/auth/me", meHandler(deps.DB))
 
 	protected.Get("/organizations/current", deps.OrgHandler.Current)
 	deps.Commerce.Register(protected)
@@ -97,4 +98,33 @@ func New(deps Dependencies) *fiber.App {
 	}
 
 	return app
+}
+
+func apiErrorHandler(c *fiber.Ctx, err error) error {
+	if e, ok := err.(*fiber.Error); ok {
+		if e.Code == 404 {
+			return httperror.Handler(c, httperror.New(404, "NOT_FOUND", "Not found"))
+		}
+		if e.Code < 500 {
+			return httperror.Handler(c, httperror.New(e.Code, "BAD_REQUEST", e.Message))
+		}
+	}
+	message := strings.ToLower(err.Error())
+	if strings.Contains(message, "unique") || strings.Contains(message, "duplicate key") {
+		text := "A record with these values already exists"
+		if strings.Contains(message, "stores") {
+			text = "A store with this code already exists"
+		}
+		if strings.Contains(message, "categor") {
+			text = "A category with this slug already exists"
+		}
+		if strings.Contains(message, "products") {
+			text = "A product with this slug already exists"
+		}
+		return httperror.Handler(c, httperror.Conflict(text))
+	}
+	if strings.Contains(message, "foreign key") || strings.Contains(message, "check constraint") {
+		return httperror.Handler(c, httperror.BadRequest("Invalid field value"))
+	}
+	return httperror.Handler(c, err)
 }

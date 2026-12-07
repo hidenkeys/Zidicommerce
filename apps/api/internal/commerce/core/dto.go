@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"strings"
 
 	"github.com/google/uuid"
@@ -69,6 +70,7 @@ type InvitationAcceptance struct {
 }
 
 type StoreInput struct {
+	present         map[string]json.RawMessage
 	Name            string                     `json:"name"`
 	Code            string                     `json:"code"`
 	Status          string                     `json:"status"`
@@ -352,4 +354,30 @@ type NotificationInput struct {
 	Recipient  string     `json:"recipient"`
 	Status     string     `json:"status"`
 	Payload    string     `json:"payload"`
+}
+
+func (i *StoreInput) UnmarshalJSON(data []byte) error {
+	type plain StoreInput
+	var value plain
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*i = StoreInput(value)
+	if err := json.Unmarshal(data, &i.present); err != nil {
+		return err
+	}
+	if _, ok := i.present["hours"]; ok && i.Hours == nil {
+		i.Hours = []StoreHourInput{}
+	}
+	if _, ok := i.present["fulfilment_modes"]; ok && i.FulfilmentModes == nil {
+		i.FulfilmentModes = []StoreFulfilmentModeInput{}
+	}
+	return nil
+}
+func (i StoreInput) has(key string, nonzero bool) bool {
+	if i.present != nil {
+		_, ok := i.present[key]
+		return ok
+	}
+	return nonzero
 }

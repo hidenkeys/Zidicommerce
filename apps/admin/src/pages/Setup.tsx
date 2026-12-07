@@ -71,7 +71,8 @@ export function SetupPage() {
       setMessageTone("success");
       setMessage("Business workspace created. Continue with the required setup steps.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not create the business workspace");
+      const reason = error instanceof Error ? error.message : "Could not create the business workspace";
+      setMessage(/slug/i.test(reason) ? "That workspace address is already taken. Try another." : reason);
     } finally {
       setCreating(false);
     }
@@ -80,7 +81,6 @@ export function SetupPage() {
   if (!organizationCreated) {
     return (
       <Page title="Set up your workspace" description="Start with your business details. You can add stores and products next.">
-        <Flash message={message} tone={messageTone} />
         <Card className="workspace-onboarding">
           <form className="workspace-onboarding-form" onSubmit={createOrganization}>
             <SectionHeader title="Business identity" />
@@ -142,6 +142,7 @@ export function SetupPage() {
               </label>
               </div>
             </details>
+            <Flash message={message} tone={messageTone} />
             <button type="submit" disabled={creating || !organization.name || !organization.slug}>
               {creating ? "Creating workspace..." : "Create workspace"}
             </button>
@@ -182,7 +183,7 @@ export function SetupPage() {
         <div className="progress-bar" role="progressbar" aria-label="Required setup completed" aria-valuemin={0} aria-valuemax={requiredItems.length} aria-valuenow={requiredDone}><span style={{ width: `${requiredItems.length ? (requiredDone / requiredItems.length) * 100 : 0}%` }} /></div>
         <ol className="setup-summary-hero__steps" aria-hidden="true">{items.map((item) => <li key={item.key} className={item.complete ? "done" : undefined} title={item.label} />)}</ol>
       </section> : null}
-      {!loading && setupStatus ? <ZidiOnboarding catalogueComplete={items.find(item => item.key === "catalogue")?.complete ?? true} canManageSetup={canManageSetup} onApplied={() => { void apiGet<SetupStatus>("/bot-setup/status").then(response => setSetupStatus(response.data)).catch(error => { setMessageTone("error"); setMessage(error instanceof Error ? error.message : "Could not refresh setup. Reload the page to check readiness."); }); }} /> : null}
+      {!loading && setupStatus ? <ZidiOnboarding hasActiveStore={items.find(item => item.key === "stores")?.complete ?? false} catalogueComplete={items.find(item => item.key === "catalogue")?.complete ?? true} canManageSetup={canManageSetup} onApplied={() => { void apiGet<SetupStatus>("/bot-setup/status").then(response => setSetupStatus(response.data)).catch(error => { setMessageTone("error"); setMessage(error instanceof Error ? error.message : "Could not refresh setup. Reload the page to check readiness."); }); }} /> : null}
       <div data-tour-region="setup-checklist" className="readiness-grid">{!loading && setupStatus ? readinessSections.map((section) => {
         const sectionItems = items.filter((item) => item.group === section.key);
         if (sectionItems.length === 0) return null;

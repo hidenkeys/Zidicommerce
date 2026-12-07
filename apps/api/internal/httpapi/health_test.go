@@ -1,9 +1,13 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
+	"log/slog"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gofiber/fiber/v2"
@@ -40,5 +44,22 @@ func TestHealthEndpointReportsUnavailableDatabase(t *testing.T) {
 	}
 	if resp.StatusCode != 503 {
 		t.Fatalf("expected 503, got %d", resp.StatusCode)
+	}
+}
+
+func TestUnknownRouteAndFailureLogging(t *testing.T) {
+	var logs bytes.Buffer
+	app := fiber.New(fiber.Config{ErrorHandler: apiErrorHandler})
+	app.Use(requestLogger(slog.New(slog.NewJSONHandler(&logs, nil))))
+	resp, err := app.Test(httptest.NewRequest("GET", "/healthz", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != 404 || string(body) != `{"error":{"code":"NOT_FOUND","message":"Not found"}}` {
+		t.Fatalf("got %d %s", resp.StatusCode, body)
+	}
+	if !strings.Contains(logs.String(), `"status":404`) {
+		t.Fatalf("wrong log: %s", logs.String())
 	}
 }

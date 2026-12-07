@@ -406,9 +406,11 @@ func TestPhase3LiveArgumentsAndFourBudgetRounds(t *testing.T) {
 	if draft.Adjustments[0].CurrentOnHand != 3 || draft.Adjustments[0].NewOnHand != 20 {
 		t.Fatal(draft)
 	}
-	s.chat = &fakeProvider{responses: []provider.ChatResponse{{Message: provider.Message{Role: "assistant", ToolCalls: []provider.ToolCall{{Function: provider.ToolCallFunction{Name: "find_orders", Arguments: map[string]any{"secret_query": "bad"}}}}}, Usage: provider.Usage{CostKnown: true}}}}
+	s.chat = &fakeProvider{responses: []provider.ChatResponse{{Message: provider.Message{Role: "assistant", ToolCalls: []provider.ToolCall{{Function: provider.ToolCallFunction{Name: "find_orders", Arguments: map[string]any{"secret_query": "bad"}}}}}, Usage: provider.Usage{CostKnown: true}}, {Message: provider.Message{Content: "Please refine the search."}, Usage: provider.Usage{CostKnown: true}}}}
 	_, err = s.Chat(context.Background(), a, sessionFor(t, s, a).ID, MessageInput{Text: "Search"})
-	status(t, err, 400)
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestPhase3SalesCurrenciesRankingAndComparison(t *testing.T) {

@@ -1,3 +1,4 @@
+import { accountInitials } from "../lib/account";
 import { useTheme } from "../lib/useTheme";
 import { ZidiProvider } from './assistant/ZidiProvider';
 import { ZidiLauncher } from './assistant/ZidiLauncher';
@@ -205,7 +206,7 @@ export function Shell() {
   const showProgress = progress.total > 0 && progress.done < progress.total;
   const workspaceName = organizationName || (organizationReady ? "Merchant workspace" : "Workspace setup");
   const initials = workspaceName.split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join("").toUpperCase() || "Z";
-  const accountInitial = String(user.email || roleLabel(user.role)).slice(0, 1).toUpperCase();
+  const accountInitial = accountInitials(user);
 
   return (
     <ZidiProvider><div className={compact ? "app-shell compact-sidebar" : "app-shell"}>
@@ -270,7 +271,7 @@ export function Shell() {
         </Modal>
         {tourOpen && steps.length > 0 && <ProductTour key={tourKey} steps={steps} onClose={closeTour} />}
       </main>
-      <ZidiLauncher key={`${user.organization_id}:${user.id}`} />
+      {organizationReady && <ZidiLauncher key={`${user.organization_id}:${user.id}`} />}
     </div></ZidiProvider>
   );
 }

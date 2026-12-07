@@ -19,7 +19,7 @@ import (
 func TestProtectedRouteRequiresBearerToken(t *testing.T) {
 	tokens := auth.NewTokenManager(config.JWTConfig{Secret: "test-secret", Issuer: "test", TTLMinutes: 5})
 	app := fiber.New(fiber.Config{ErrorHandler: httperror.Handler})
-	app.Get("/v1/auth/me", auth.Middleware(tokens, nil), meHandler)
+	app.Get("/v1/auth/me", auth.Middleware(tokens, nil), meHandler(nil))
 
 	resp, err := app.Test(httptest.NewRequest("GET", "/v1/auth/me", nil))
 	if err != nil {
@@ -49,7 +49,7 @@ func TestProtectedRouteRevokesStaleStaffTokens(t *testing.T) {
 	}
 	tokens := auth.NewTokenManager(config.JWTConfig{Secret: "test-secret", Issuer: "test", TTLMinutes: 5})
 	app := fiber.New(fiber.Config{ErrorHandler: httperror.Handler})
-	app.Get("/v1/auth/me", auth.Middleware(tokens, organization.NewUserRepository(db)), meHandler)
+	app.Get("/v1/auth/me", auth.Middleware(tokens, organization.NewUserRepository(db)), meHandler(nil))
 	issue := func(org uuid.UUID, role authz.Role) string {
 		t.Helper()
 		token, err := tokens.Issue(user.ID, org, role)

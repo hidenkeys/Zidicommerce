@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,6 +24,8 @@ import (
 )
 
 type Service struct {
+	channelTableOnce  sync.Once
+	hasChannelTable   bool
 	db                *gorm.DB
 	jobs              *jobs.Service
 	embeddingsEnabled bool
@@ -1154,6 +1157,7 @@ func (s *Service) GetSetupStatus(ctx context.Context, actor auth.CurrentUser) (B
 		_ = s.db.WithContext(ctx).Model(model).Where(where, args...).Count(&total).Error
 		return total
 	}
+	s.channelTableOnce.Do(func() { s.hasChannelTable = s.db.Migrator().HasTable(&channelConnectionModel{}) })
 	orgID := actor.OrganizationID
 	var org organization.Organization
 	organizationReady := s.db.WithContext(ctx).Where("id = ?", orgID).First(&org).Error == nil &&
@@ -1162,7 +1166,7 @@ func (s *Service) GetSetupStatus(ctx context.Context, actor auth.CurrentUser) (B
 	knowledgeReady := count(&FAQ{}, "organization_id = ? AND status = ?", orgID, core.StatusActive) > 0 ||
 		count(&KnowledgeEntry{}, "organization_id = ? AND status = ?", orgID, core.StatusActive) > 0
 	channelReady := count(&core.Channel{}, "organization_id = ? AND status = ?", orgID, core.StatusActive) > 0 ||
-		count(&channelConnectionModel{}, "organization_id = ? AND provider = ? AND status IN ?", orgID, "whatsapp", []string{"connected", "healthy"}) > 0
+		(s.hasChannelTable && count(&channelConnectionModel{}, "organization_id = ? AND provider = ? AND status IN ?", orgID, "whatsapp", []string{"connected", "healthy"}) > 0)
 	items := []ChecklistItem{
 		{Key: "organization", Label: "Business profile", Complete: organizationReady, Required: true, Group: "business", Description: "Add the business name, country, currency, and timezone used by orders and receipts."},
 		{Key: "stores", Label: "Store", Complete: count(&core.Store{}, "organization_id = ? AND status = ?", orgID, core.StatusActive) > 0, Required: true, Group: "business", Description: "Add at least one active location where orders can be prepared or collected."},

@@ -21,7 +21,7 @@ function driver(name, options = {}) {
     const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
     const exports = {}; cache.set(path, exports);
     const require = spec => {
-      if (spec.endsWith('/auth')) return { useAuth: () => ({ user: options.user === null ? null : options.user ?? { id: 'user-1', organization_id: 'org-1', role: 'merchant_admin' } }) };
+      if (spec.endsWith('/auth')) return { hasOrganization: user => Boolean(user?.organization_id && user.organization_id !== '00000000-0000-0000-0000-000000000000'), useAuth: () => ({ user: options.user === null ? null : options.user ?? { id: 'user-1', organization_id: 'org-1', role: 'merchant_admin' } }) };
       if (spec === './ZidiProvider' && options.zidi) return { useZidi: () => options.zidi };
       if (spec === './api' && options.api) return { assistantApi: options.api };
       if (spec === 'react-router-dom') return { ...nativeRequire(spec), useLocation: () => ({ pathname: options.page ?? '/inventory' }), useNavigate: () => () => {}, Link: ({ to, children, ...props }) => React.createElement('a', { href: to, ...props }, children) };
@@ -38,7 +38,7 @@ function driver(name, options = {}) {
     return exports;
   }
   const module = load([resolve(root, name + '.tsx'), resolve(root, name + '.ts')].find(existsSync));
-  return { module, async flush() { for (const effect of effects.splice(0)) effect(); await new Promise(resolve => setImmediate(resolve)); }, render(component, props) { cursor = 0; return component(props); } };
+  return { module, async flush() { for (const effect of effects.splice(0)) effect(); await new Promise(resolve => setImmediate(resolve)); }, render(component, props) { cursor = 0; const tree = component(props); return tree?.type?.name === "OrganizationZidiLauncher" ? tree.type(tree.props) : tree; } };
 }
 function nodes(tree, predicate) {
   if (!tree || typeof tree !== 'object') return [];
@@ -226,4 +226,14 @@ test('launcher exposes reduced motion state and remembers dismissible first gree
     assert.match(css, /prefers-reduced-motion:\s*reduce/);
     assert.match(css, /animation:\s*none/);
   });
+});
+
+test('launcher stays hidden without an organization and appears after auth updates', () => {
+  const user = { id: 'new-user', organization_id: '', role: 'merchant_admin' };
+  const d = driver('ZidiLauncher', { user, zidi: { open: false, activated: false, openZidi() {}, closeZidi() {} } });
+  assert.equal(d.render(d.module.ZidiLauncher), null);
+  user.organization_id = '00000000-0000-0000-0000-000000000000';
+  assert.equal(d.render(d.module.ZidiLauncher), null);
+  user.organization_id = 'created-org';
+  assert.ok(d.render(d.module.ZidiLauncher));
 });

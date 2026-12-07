@@ -19,6 +19,11 @@ func requestLogger(log *slog.Logger) fiber.Handler {
 
 		start := time.Now()
 		err := c.Next()
+		if err != nil {
+			if handlerErr := c.App().Config().ErrorHandler(c, err); handlerErr != nil {
+				return handlerErr
+			}
+		}
 
 		attrs := []any{
 			"request_id", requestID,
@@ -35,7 +40,7 @@ func requestLogger(log *slog.Logger) fiber.Handler {
 		if err != nil {
 			attrs = append(attrs, "error", err.Error())
 			log.Warn("request failed", attrs...)
-			return err
+			return nil
 		}
 		log.Info("request completed", attrs...)
 		return nil

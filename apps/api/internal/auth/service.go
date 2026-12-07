@@ -5,7 +5,9 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"net/mail"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/authz"
@@ -62,7 +64,7 @@ func (s *Service) Login(ctx context.Context, email string, password string) (str
 	if user.Status != "active" {
 		return "", UserIdentity{}, httperror.Forbidden("User account is not active")
 	}
-	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
+	if !PasswordMatches(user.PasswordHash, password) {
 		return "", UserIdentity{}, httperror.Unauthorized("Invalid email or password")
 	}
 
@@ -75,9 +77,19 @@ func (s *Service) Login(ctx context.Context, email string, password string) (str
 
 func (s *Service) Register(ctx context.Context, input RegisterInput) (string, UserIdentity, error) {
 	email := strings.TrimSpace(strings.ToLower(input.Email))
-	password := strings.TrimSpace(input.Password)
-	if email == "" || len(password) < 8 {
+	password := input.Password
+	if email == "" || len(strings.TrimSpace(password)) < 8 {
 		return "", UserIdentity{}, httperror.BadRequest("Email and a password of at least 8 characters are required")
+	}
+	parsed, parseErr := mail.ParseAddress(email)
+	_, domain, hasAt := strings.Cut(email, "@")
+	if parseErr != nil || parsed.Address != email || !hasAt || !strings.Contains(domain, ".") {
+		return "", UserIdentity{}, httperror.BadRequest("Enter a valid email address")
+	}
+	input.FirstName = strings.TrimSpace(input.FirstName)
+	input.LastName = strings.TrimSpace(input.LastName)
+	if utf8.RuneCountInString(input.FirstName) > 100 || utf8.RuneCountInString(input.LastName) > 100 {
+		return "", UserIdentity{}, httperror.BadRequest("Names must be at most 100 characters")
 	}
 	writer, ok := s.users.(UserWriter)
 	if !ok {
@@ -92,6 +104,9 @@ func (s *Service) Register(ctx context.Context, input RegisterInput) (string, Us
 	}
 	input.Email = email
 	user, err := writer.CreateUser(ctx, input, string(hash))
+	if err != nil && (errors.Is(err, gorm.ErrDuplicatedKey) || (strings.Contains(strings.ToLower(err.Error()), "unique") && strings.Contains(strings.ToLower(err.Error()), "email"))) {
+		return "", UserIdentity{}, httperror.BadRequest("A user with this email already exists")
+	}
 	if err != nil {
 		return "", UserIdentity{}, err
 	}
@@ -154,4 +169,13 @@ func (s *Service) LoginWithGoogle(ctx context.Context, credential string) (strin
 	}
 	token, err := s.tokens.Issue(user.ID, user.OrganizationID, user.Role)
 	return token, user, created, err
+}
+
+// PasswordMatches also supports legacy accounts whose passwords were trimmed at signup.
+func PasswordMatches(hash, password string) bool {
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil {
+		return true
+	}
+	trimmed := strings.TrimSpace(password)
+	return trimmed != password && bcrypt.CompareHashAndPassword([]byte(hash), []byte(trimmed)) == nil
 }

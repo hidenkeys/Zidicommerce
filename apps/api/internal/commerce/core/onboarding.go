@@ -32,11 +32,14 @@ func (s *Service) OnboardOrganization(ctx context.Context, actor auth.CurrentUse
 		return organization.Organization{}, organization.OrganizationMembership{}, httperror.BadRequest("User already belongs to an organization")
 	}
 	input.normalize()
+	if err := validateOrganization(input); err != nil {
+		return organization.Organization{}, organization.OrganizationMembership{}, err
+	}
 	if input.Name == "" || input.Slug == "" {
-		return organization.Organization{}, organization.OrganizationMembership{}, httperror.BadRequest("Business name and slug are required")
+		return organization.Organization{}, organization.OrganizationMembership{}, httperror.BadRequest("Business name and workspace address are required")
 	}
 	if !organizationSlugPattern.MatchString(input.Slug) {
-		return organization.Organization{}, organization.OrganizationMembership{}, httperror.BadRequest("Workspace slug may contain lowercase letters, numbers, and single hyphens")
+		return organization.Organization{}, organization.OrganizationMembership{}, httperror.BadRequest("Workspace address may contain lowercase letters, numbers, and single hyphens")
 	}
 
 	var org organization.Organization
@@ -58,7 +61,7 @@ func (s *Service) OnboardOrganization(ctx context.Context, actor auth.CurrentUse
 			return err
 		}
 		if slugCount > 0 {
-			return httperror.Conflict("That workspace slug is already in use")
+			return httperror.Conflict("That workspace address is already in use")
 		}
 		org = organization.Organization{
 			ID:              uuid.New(),
@@ -112,7 +115,7 @@ func mapOrganizationSlugConflict(err error) error {
 	}
 	message := strings.ToLower(err.Error())
 	if strings.Contains(message, "unique") && (strings.Contains(message, "organizations.slug") || strings.Contains(message, "organizations_slug")) {
-		return httperror.Conflict("That workspace slug is already in use")
+		return httperror.Conflict("That workspace address is already in use")
 	}
 	return err
 }
@@ -323,8 +326,8 @@ func (s *Service) ListInvitations(ctx context.Context, actor auth.CurrentUser) (
 
 func (s *Service) AcceptInvitation(ctx context.Context, input AcceptInvitationInput) (InvitationAcceptance, error) {
 	token := strings.TrimSpace(input.Token)
-	password := strings.TrimSpace(input.Password)
-	if token == "" || len(password) < 8 {
+	password := input.Password
+	if token == "" || len(strings.TrimSpace(password)) < 8 {
 		return InvitationAcceptance{}, httperror.BadRequest("Invitation token and a password of at least 8 characters are required")
 	}
 	tokenHash := hashInvitationToken(token)
@@ -358,7 +361,7 @@ func (s *Service) AcceptInvitation(ctx context.Context, input AcceptInvitationIn
 			}
 		} else if err != nil {
 			return err
-		} else if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)) != nil {
+		} else if !auth.PasswordMatches(user.PasswordHash, password) {
 			return httperror.BadRequest("This email already has an account. Use that account password to accept the invitation.")
 		}
 		membership := organization.OrganizationMembership{

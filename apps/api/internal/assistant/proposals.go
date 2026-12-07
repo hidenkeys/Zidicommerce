@@ -20,6 +20,7 @@ import (
 )
 
 type StockChange struct {
+	Create        bool      `json:"create,omitempty"`
 	StoreID       uuid.UUID `json:"store_id"`
 	StoreName     string    `json:"store_name"`
 	VariantID     uuid.UUID `json:"variant_id"`
@@ -191,7 +192,7 @@ func (s *Service) prepare(ctx context.Context, a auth.CurrentUser, session Sessi
 			return Proposal{}, err
 		}
 		draft := StockDraft{Adjustments: []StockChange{}}
-		seen := map[uuid.UUID]bool{}
+		seen := map[string]bool{}
 		for _, row := range input.Adjustments {
 			store, err := resolveStore(stores, row.Store)
 			if err != nil {
@@ -216,14 +217,16 @@ func (s *Service) prepare(ctx context.Context, a auth.CurrentUser, session Sessi
 					break
 				}
 			}
-			if level == nil {
-				return Proposal{}, httperror.BadRequest("No inventory level exists for this variant and store")
+			create := level == nil
+			if create {
+				level = &core.InventoryLevel{}
 			}
-			if seen[level.ID] || strings.TrimSpace(row.Reason) == "" {
+			key := store.ID.String() + v.ID.String()
+			if seen[key] || strings.TrimSpace(row.Reason) == "" {
 				return Proposal{}, httperror.BadRequest("Each adjustment must be unique and have a reason")
 			}
-			seen[level.ID] = true
-			draft.Adjustments = append(draft.Adjustments, StockChange{StoreID: store.ID, StoreName: store.Name, VariantID: v.ID, ProductName: p.Name, VariantName: v.Name, CurrentOnHand: level.OnHand, NewOnHand: row.NewOnHand, Reason: row.Reason})
+			seen[key] = true
+			draft.Adjustments = append(draft.Adjustments, StockChange{Create: create, StoreID: store.ID, StoreName: store.Name, VariantID: v.ID, ProductName: p.Name, VariantName: v.Name, CurrentOnHand: level.OnHand, NewOnHand: row.NewOnHand, Reason: row.Reason})
 		}
 		payload = draft
 	case "draft_product_update":
@@ -349,8 +352,31 @@ func (s *Service) applyMutation(ctx context.Context, tx *gorm.DB, a auth.Current
 			if _, err := commerce.GetStore(ctx, a, row.StoreID); err != nil {
 				return nil, err
 			}
+			// Missing rows cannot be row-locked. Serialize creation against Admin
+			// upserts too, so a concurrent insert is observed before UpsertInventory.
+			if row.Create && tx.Dialector.Name() == "postgres" {
+				if err := tx.Exec("LOCK TABLE inventory_levels IN SHARE ROW EXCLUSIVE MODE").Error; err != nil {
+					return nil, err
+				}
+			}
 			var level core.InventoryLevel
-			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("organization_id = ? AND store_id = ? AND variant_id = ?", a.OrganizationID, row.StoreID, row.VariantID).First(&level).Error; err != nil {
+			err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("organization_id = ? AND store_id = ? AND variant_id = ?", a.OrganizationID, row.StoreID, row.VariantID).First(&level).Error
+			if row.Create {
+				if err == nil {
+					return nil, httperror.Conflict("Stock was recorded since this draft; ask Zidi for a fresh one")
+				}
+				if err != gorm.ErrRecordNotFound {
+					return nil, err
+				}
+				if _, err := commerce.UpsertInventory(ctx, a, core.InventoryCreateInput{StoreID: row.StoreID, VariantID: row.VariantID, OnHand: row.NewOnHand, ReorderThreshold: 0}); err != nil {
+					return nil, err
+				}
+				continue
+			}
+			if err == gorm.ErrRecordNotFound {
+				return nil, httperror.Conflict("Stock changed since this draft; ask Zidi for a fresh one")
+			}
+			if err != nil {
 				return nil, err
 			}
 			if level.OnHand != row.CurrentOnHand {

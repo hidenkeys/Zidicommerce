@@ -61,7 +61,7 @@ func registerRecovery(router fiber.Router, deps Dependencies) {
 	})
 	router.Post("/auth/reset-password", limit, func(c *fiber.Ctx) error {
 		var input struct{ Token, Password string }
-		if c.BodyParser(&input) != nil || len(input.Token) != 43 || len(input.Password) < 8 || len(input.Password) > 72 {
+		if c.BodyParser(&input) != nil || len(input.Token) != 43 || len(strings.TrimSpace(input.Password)) < 8 || len(input.Password) > 72 {
 			return httperror.BadRequest("Use a valid reset link and a password between 8 and 72 bytes")
 		}
 		hash, err := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)

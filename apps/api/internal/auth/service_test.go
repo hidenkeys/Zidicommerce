@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -75,5 +76,32 @@ func TestServiceLoginHidesMissingUser(t *testing.T) {
 	service := NewService(fakeUserReader{err: errors.New("missing")}, NewTokenManager(config.JWTConfig{Secret: "test-secret", Issuer: "test", TTLMinutes: 5}))
 	if _, _, err := service.Login(context.Background(), "missing@example.com", "password123"); err == nil {
 		t.Fatal("expected missing user to be rejected")
+	}
+}
+
+func TestRegisterPreservesPasswordAndValidatesIdentity(t *testing.T) {
+	users := &googleUsers{fakeUserReader: fakeUserReader{err: errors.New("not found")}}
+	service := NewService(users, NewTokenManager(config.JWTConfig{Secret: "test-secret", Issuer: "test", TTLMinutes: 5}))
+	password := "  password123  "
+	if _, _, err := service.Register(context.Background(), RegisterInput{Email: " ADA@example.com ", Password: password, FirstName: " Ada "}); err != nil {
+		t.Fatal(err)
+	}
+	if bcrypt.CompareHashAndPassword([]byte(users.hash), []byte(password)) != nil {
+		t.Fatal("password was changed")
+	}
+	if bcrypt.CompareHashAndPassword([]byte(users.hash), []byte("password123")) == nil {
+		t.Fatal("trimmed password matched new hash")
+	}
+	if users.input.FirstName != "Ada" {
+		t.Fatal("name not trimmed")
+	}
+	for _, i := range []RegisterInput{{Email: "bad", Password: password}, {Email: "a@localhost", Password: password}, {Email: "Name <a@example.com>", Password: password}, {Email: "a@example.com", Password: "  short  "}, {Email: "a@example.com", Password: password, FirstName: strings.Repeat("é", 101)}} {
+		if _, _, err := service.Register(context.Background(), i); err == nil {
+			t.Fatalf("accepted %+v", i)
+		}
+	}
+	legacy, _ := bcrypt.GenerateFromPassword([]byte("password123"), bcrypt.MinCost)
+	if !PasswordMatches(string(legacy), password) {
+		t.Fatal("legacy password failed")
 	}
 }

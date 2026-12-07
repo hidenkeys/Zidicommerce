@@ -28,11 +28,11 @@ function encodeFile(file: File): Promise<{ name: string; data: string }> {
 export function ReadOnlyNote({ capabilities }: { capabilities: Capabilities }) {
   return capabilities.tools.some(tool => tool.mode === 'write') ? null : <p className="zidi-readonly" role="note">Zidi can answer and analyse, but can’t change data for your role.</p>;
 }
-type LocalMessage = Message & { delivery?: 'pending' | 'failed' };
-export function ChatMessage({ message, onRetry, retryDisabled = false, onNavigate }: { message: LocalMessage; onRetry?: () => void; retryDisabled?: boolean; onNavigate?: () => void }) {
+type LocalMessage = Message & { delivery?: 'pending' | 'failed'; failureReason?: string; failureStatus?: number };
+export function ChatMessage({ message, onRetry, onEdit, retryDisabled = false, onNavigate }: { message: LocalMessage; onRetry?: () => void; onEdit?: () => void; retryDisabled?: boolean; onNavigate?: () => void }) {
   return <article className={`zidi-message zidi-message--${message.role}${message.delivery ? ` zidi-message--${message.delivery}` : ''}`}>
     {message.role === 'assistant' && <span className="zidi-avatar"><ZidiCommerceSymbol /></span>}
-    <div><strong className="sr-only">{message.role === 'assistant' ? 'Zidi' : 'You'}</strong><MarkdownLite text={message.content} />{message.role === 'assistant' && message.actions?.length ? <div className="zidi-message-actions">{message.actions.filter(action => action.href.startsWith('/') && !action.href.startsWith('//') && !/[\\\s]/.test(action.href)).map((action, index) => <Link key={index} to={action.href} onClick={onNavigate}>{action.label}</Link>)}</div> : null}{message.attachments?.length > 0 && <ul className="zidi-attachment-list">{message.attachments.map((file, index) => <li key={index}><Paperclip size={14} aria-hidden="true" />{file.name}</li>)}</ul>}{message.delivery === 'pending' && <small role="status">Sending…</small>}{message.delivery === 'failed' && <div className="zidi-message-retry"><small>Message not sent.</small><Button size="sm" variant="ghost" disabled={retryDisabled} onClick={onRetry}>Retry message</Button></div>}</div>
+    <div><strong className="sr-only">{message.role === 'assistant' ? 'Zidi' : 'You'}</strong><MarkdownLite text={message.content} />{message.role === 'assistant' && message.actions?.length ? <div className="zidi-message-actions">{message.actions.filter(action => action.href.startsWith('/') && !action.href.startsWith('//') && !/[\\\s]/.test(action.href)).map((action, index) => <Link key={index} to={action.href} onClick={onNavigate}>{action.label}</Link>)}</div> : null}{message.attachments?.length > 0 && <ul className="zidi-attachment-list">{message.attachments.map((file, index) => <li key={index}><Paperclip size={14} aria-hidden="true" />{file.name}</li>)}</ul>}{message.delivery === 'pending' && <small role="status">Sending…</small>}{message.delivery === 'failed' && <div className="zidi-message-retry"><small>Message not sent{message.failureReason ? `: ${message.failureReason}` : "."}</small>{message.failureStatus && message.failureStatus >= 400 && message.failureStatus < 500 ? <Button size="sm" variant="ghost" disabled={retryDisabled} onClick={onEdit}>Edit message</Button> : <Button size="sm" variant="ghost" disabled={retryDisabled} onClick={onRetry}>Retry message</Button>}</div>}</div>
   </article>;
 }
 export type ZidiChatProps = { surface: Surface; page?: string; intro: string; suggestedPrompts: string[]; onApplied?: (result: Record<string, unknown>) => void; onCapabilities?: (capabilities: Capabilities) => void; onBusyChange?: (busy: boolean) => void; onReply?: () => void; onNavigate?: () => void; active?: boolean; promptRequest?: { prompt?: string; id: number }; newChatRequest?: number; embeddedHeader?: boolean; initialMessage?: string; beforeSteps?: ExperienceStep[]; allowExperienceApply?: boolean };
@@ -138,7 +138,7 @@ export function ZidiChat({ surface, page, intro, suggestedPrompts, onApplied, on
         }
       }
     } catch (cause) {
-      setMessages(previous => previous.map(message => message.id === optimisticId ? { ...message, delivery: 'failed' } : message));
+      setMessages(previous => previous.map(message => message.id === optimisticId ? { ...message, delivery: 'failed', failureReason: cause instanceof Error ? cause.message : 'Could not send your message. Please try again.', failureStatus: (cause as { status?: number } | null)?.status } : message));
       setError(cause instanceof Error ? cause.message : 'Could not send your message. Please try again.');
     }
     finally { sending.current = false; setBusy(false); callbacks.current.onBusyChange?.(false); if (activeRef.current) composer.current?.focus(); }
@@ -153,6 +153,14 @@ export function ZidiChat({ surface, page, intro, suggestedPrompts, onApplied, on
   activeRef.current = active;
   useEffect(() => { if (active && !loading) composer.current?.focus(); }, [active, loading]);
   useEffect(() => { if (promptRequest?.prompt) { setText(promptRequest.prompt); composer.current?.focus(); } }, [promptRequest?.id]);
+  function editMessage(id: string) {
+    const request = retries.current.get(id);
+    if (!request || busy) return;
+    setText(request.text); setFiles(request.files); setFileError(''); setError('');
+    retries.current.delete(id);
+    setMessages(previous => previous.filter(message => message.id !== id));
+    composer.current?.focus();
+  }
   function newChat() {
     if (sending.current || loading) return;
     forceNew.current = true;
@@ -165,7 +173,7 @@ export function ZidiChat({ surface, page, intro, suggestedPrompts, onApplied, on
     {capabilities && <ReadOnlyNote capabilities={capabilities} />}
     <div className="zidi-chat-log" ref={log} role="log" aria-label="Conversation with Zidi" aria-live="polite" aria-relevant="additions">
       <ChatMessage message={{ id: 'intro', role: 'assistant', content: intro, attachments: [], created_at: '' }} />
-      {loading ? <SkeletonRows rows={2} /> : messages.map(message => <ChatMessage key={message.id} message={message} onNavigate={onNavigate} retryDisabled={busy} onRetry={() => void send(message.id)} />)}
+      {loading ? <SkeletonRows rows={2} /> : messages.map(message => <ChatMessage key={message.id} message={message} onNavigate={onNavigate} retryDisabled={busy} onRetry={() => void send(message.id)} onEdit={() => editMessage(message.id)} />)}
       {proposals.map(proposal => <ProposalReview key={proposal.id} proposal={proposal} canWrite={!!capabilities?.tools.some(tool => tool.mode === 'write')} canApply={proposal.kind === 'experience_draft' || proposal.kind === 'experience_edit' ? allowExperienceApply && hasPermission(user.role, 'bot.manage') && !!capabilities?.tools.some(tool => tool.mode === 'write') : proposal.kind === 'catalogue_import' ? capabilities?.role === 'platform_admin' || capabilities?.role === 'merchant_admin' : !!capabilities?.tools.some(tool => tool.mode === 'write' && tool.name.includes(proposal.kind))} onApplied={onApplied} beforeSteps={beforeSteps} onRefine={prompt => { setText(prompt ?? 'Please refine this experience draft: '); composer.current?.focus(); }} />)}
       {busy && <div className="zidi-thinking" role="status"><ZidiLoader size={20} />{surface === 'flow_studio' ? 'Zidi is drafting your experience…' : 'Zidi is thinking…'}</div>}
     </div>

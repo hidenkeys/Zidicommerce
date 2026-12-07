@@ -7,6 +7,8 @@ export type AuthUser = {
   id: string;
   organization_id: string;
   email?: string;
+  first_name?: string;
+  last_name?: string;
   role: string;
 };
 

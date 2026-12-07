@@ -19,6 +19,8 @@ func mockRoute(text string) (string, map[string]any) {
 	case strings.Contains(text, "how do i") || strings.Contains(text, "how to"):
 		args["question"] = text
 		return "help_answer", args
+	case strings.Contains(text, "setup") || strings.Contains(text, "still need to do"):
+		return "setup_status", args
 	case strings.Contains(text, "templates"):
 		return "list_journey_templates", args
 	case strings.Contains(text, "experiences") && strings.Contains(text, "list"):
