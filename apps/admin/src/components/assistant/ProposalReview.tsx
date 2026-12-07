@@ -85,7 +85,7 @@ export function MemberReview(props: ReviewProps<MemberInviteProposal | MemberUpd
   let children: ReactNode;
   if (proposal.kind === 'member_invite') {
     const invite = proposal.payload;
-    children = <><h4>{invite.first_name} {invite.last_name}</h4><p>{invite.email}</p><p>Role: <strong>{humanStatus(invite.role)}</strong></p><p>Stores: {invite.stores?.length ? invite.stores.join(', ') : 'No store assignments'}</p><p className="zidi-assistant-muted">Applying this draft sends an invitation email.</p></>;
+    children = <><h4>{invite.first_name} {invite.last_name}</h4><p>{invite.email}</p><p>Role: <strong>{humanStatus(invite.role)}</strong></p><p>Stores: {invite.stores?.length ? invite.stores.join(', ') : 'No store assignments'}</p>{state.current.status === 'pending' && <p className="zidi-assistant-muted">Applying this draft sends an invitation email.</p>}</>;
   } else {
     const member = proposal.payload;
     children = <><h4>{member.member_name}</h4><p>{member.email}</p>{proposal.kind === 'member_remove' ? <p>Remove this member’s workspace access.</p> : <>{member.role && <p>Role: {humanStatus(member.current_role)} → <strong>{humanStatus(member.role)}</strong></p>}{member.status && <p>Access: {humanStatus(member.current_status)} → <strong>{humanStatus(member.status)}</strong></p>}</>}</>;
@@ -96,7 +96,7 @@ export function KnowledgeAddReview(props: ReviewProps<KnowledgeAddProposal>) {
   const state = useReview(props);
   const payload = props.proposal.payload;
   const valid = payload.entries.length > 0 && payload.entries.length <= 50 && payload.entries.every(entry => entry.title.trim() && entry.title.length <= 200 && entry.content.trim() && entry.content.length <= 6000);
-  const children = <><p>{payload.entries.length} knowledge {payload.entries.length === 1 ? 'entry' : 'entries'} will become active.</p>{payload.entries.map((entry, index) => <article className="zidi-proposal-change" key={index}><h4>{entry.title}</h4><Badge tone="info">{humanStatus(entry.kind)}</Badge><p style={{ whiteSpace: 'pre-wrap' }}>{entry.content}</p></article>)}</>;
+  const children = <><p>{payload.entries.length} knowledge {payload.entries.length === 1 ? 'entry' : 'entries'} {state.current.status === 'applied' ? (payload.entries.length === 1 ? 'is now active' : 'are now active') : 'will become active'}.</p>{payload.entries.map((entry, index) => <article className="zidi-proposal-change" key={index}><h4>{entry.title}</h4><Badge tone="info">{humanStatus(entry.kind)}</Badge><p style={{ whiteSpace: 'pre-wrap' }}>{entry.content}</p></article>)}</>;
   return ReviewFrame({ title: 'Business knowledge', state, payload, valid, children });
 }
 export function ProposalReview(props: ReviewProps) {
