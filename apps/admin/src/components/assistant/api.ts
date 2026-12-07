@@ -18,7 +18,14 @@ export type ExperienceDraftPayload = { mode: 'automated_commerce' | 'guided_ques
 export type ExperienceEditPayload = { journey_id: string; version_id: string; base_updated_at: string; graph: unknown; steps: ExperienceStep[]; changes: string[]; validation: ExperienceValidation };
 export type ExperienceDraftProposal = ProposalBase & { kind: 'experience_draft'; payload: ExperienceDraftPayload };
 export type ExperienceEditProposal = ProposalBase & { kind: 'experience_edit'; payload: ExperienceEditPayload };
-export type Proposal = ExperienceDraftProposal | ExperienceEditProposal | CatalogueProposal | InventoryAdjustProposal | ProductUpdateProposal | StoreHoursProposal;
+export type MemberInvitePayload = { email: string; first_name: string; last_name: string; role: string; stores?: string[]; store_ids?: string[] };
+export type MemberChangePayload = { membership_id: string; member_name: string; email: string; current_role: string; current_status: string; role?: string; status?: string };
+export type KnowledgeAddPayload = { entries: { kind: string; title: string; content: string }[] };
+export type MemberInviteProposal = ProposalBase & { kind: 'member_invite'; payload: MemberInvitePayload };
+export type MemberUpdateProposal = ProposalBase & { kind: 'member_update'; payload: MemberChangePayload };
+export type MemberRemoveProposal = ProposalBase & { kind: 'member_remove'; payload: MemberChangePayload };
+export type KnowledgeAddProposal = ProposalBase & { kind: 'knowledge_add'; payload: KnowledgeAddPayload };
+export type Proposal = MemberInviteProposal | MemberUpdateProposal | MemberRemoveProposal | KnowledgeAddProposal | ExperienceDraftProposal | ExperienceEditProposal | CatalogueProposal | InventoryAdjustProposal | ProductUpdateProposal | StoreHoursProposal;
 export type ProposalPayload = Proposal['payload'];
 export type Session = { id: string; surface: Surface; page?: string; created_at: string };
 // The shared client uses the API's standard { data } envelope.

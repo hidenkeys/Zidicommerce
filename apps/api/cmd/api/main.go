@@ -182,6 +182,7 @@ func main() {
 		assistantProvider(cfg.AI.AssistantModel),
 		assistantProvider(cfg.AI.AssistantImportModel),
 		assistant.Options{Model: cfg.AI.AssistantModel, ImportModel: cfg.AI.AssistantImportModel, Mock: cfg.AI.AssistantMock, MonthlyLimitUSD: cfg.AI.AssistantMonthlyLimitUSD, HourlyImportLimit: cfg.AI.AssistantHourlyImportLimit})
+	assistantService.SetKnowledgeService(botService)
 	aiService := ai.NewService(db, commerceService, aiProvider, cfg.AI.MaxToolCalls)
 	var embeddingProvider ai.EmbeddingProvider
 	embeddingsEnabled := cfg.AI.EmbeddingsEnabled

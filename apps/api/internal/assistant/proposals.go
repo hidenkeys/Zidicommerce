@@ -15,6 +15,7 @@ import (
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/authz"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/commerce/core"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/httperror"
+	"github.com/hidenkeys/zidicommerce/apps/api/internal/organization"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -203,6 +204,11 @@ func (s *Service) prepare(ctx context.Context, a auth.CurrentUser, session Sessi
 	var payload any
 	kind := strings.TrimPrefix(name, "draft_")
 	switch name {
+	case "draft_member_invite", "draft_member_update", "draft_member_remove", "draft_knowledge_add":
+		payload, err = s.prepareTeamKnowledge(ctx, a, name, args)
+		if err != nil {
+			return Proposal{}, err
+		}
 	case "draft_experience", "draft_experience_edit":
 		payload, kind, err = s.prepareExperience(ctx, a, session, name, args)
 		if err != nil {
@@ -367,13 +373,29 @@ func (s *Service) prepare(ctx context.Context, a auth.CurrentUser, session Sessi
 // All stale checks hold row locks until the enclosing decision transaction commits.
 // Writes always use the same core methods as Admin.
 func (s *Service) applyMutation(ctx context.Context, tx *gorm.DB, a auth.CurrentUser, p Proposal) (any, error) {
-	permissions := map[string]authz.Permission{"experience_draft": authz.PermissionBotManage, "experience_edit": authz.PermissionBotManage, "inventory_adjust": authz.PermissionInventoryAdjust, "product_update": authz.PermissionCatalogueManage, "store_hours_update": authz.PermissionStoresUpdate}
+	if p.Kind == "member_invite" || p.Kind == "member_update" || p.Kind == "member_remove" || p.Kind == "knowledge_add" {
+		var current organization.OrganizationMembership
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("organization_id = ? AND user_id = ?", a.OrganizationID, a.ID).First(&current).Error; err != nil {
+			if err == gorm.ErrRecordNotFound {
+				return nil, httperror.Forbidden("You no longer have permission to apply this proposal")
+			}
+			return nil, err
+		}
+		if current.Status != "active" {
+			return nil, httperror.Forbidden("You no longer have permission to apply this proposal")
+		}
+		a.Role = current.Role
+	}
+	permissions := map[string]authz.Permission{"member_invite": authz.PermissionStaffInvite, "member_update": authz.PermissionStaffUpdate, "member_remove": authz.PermissionStaffRemove, "knowledge_add": authz.PermissionKnowledgeManage, "experience_draft": authz.PermissionBotManage, "experience_edit": authz.PermissionBotManage, "inventory_adjust": authz.PermissionInventoryAdjust, "product_update": authz.PermissionCatalogueManage, "store_hours_update": authz.PermissionStoresUpdate}
 	permission, ok := permissions[p.Kind]
 	if !ok || p.Permission != permission || !a.Role.HasPermission(permission) {
 		return nil, httperror.Forbidden("You no longer have permission to apply this proposal")
 	}
 	if p.Kind == "experience_draft" || p.Kind == "experience_edit" {
 		return s.applyExperience(ctx, tx, a, p)
+	}
+	if p.Kind == "member_invite" || p.Kind == "member_update" || p.Kind == "member_remove" || p.Kind == "knowledge_add" {
+		return s.applyTeamKnowledge(ctx, tx, a, p)
 	}
 	commerce := core.NewService(tx, nil)
 	switch p.Kind {
@@ -554,6 +576,14 @@ func normalizeHours(hours []Hours) []Hours {
 
 func proposalSummary(kind string) string {
 	switch kind {
+	case "member_invite":
+		return "Prepared a team invitation for your review."
+	case "member_update":
+		return "Prepared a member access update for your review."
+	case "member_remove":
+		return "Prepared a member removal for your review."
+	case "knowledge_add":
+		return "Prepared business knowledge entries for your review."
 	case "inventory_adjust":
 		return "Prepared a stock update for your review."
 	case "product_update":

@@ -20,7 +20,7 @@ func toolError(err error) (string, bool) {
 	case 400, 404, 409, 422:
 		return string(encoded(map[string]string{"error": e.Message})), true
 	case 403:
-		return string(encoded(map[string]string{"error": "You don't have permission to use this action."})), true
+		return string(encoded(map[string]string{"error": e.Message})), true
 	}
 	return "", false
 }

@@ -324,6 +324,7 @@ type DocumentSource struct {
 	CreatedBy                  *uuid.UUID      `gorm:"type:uuid" json:"created_by,omitempty"`
 	Metadata                   string          `json:"metadata"`
 	Chunks                     []DocumentChunk `gorm:"foreignKey:DocumentSourceID" json:"chunks,omitempty"`
+	ReviewRequiredChunkCount   int             `gorm:"-" json:"review_required_chunk_count"`
 	LinkedKnowledgeCount       int             `gorm:"-" json:"linked_knowledge_count"`
 	ActiveLinkedKnowledgeCount int             `gorm:"-" json:"active_linked_knowledge_count"`
 	CreatedAt                  time.Time       `json:"created_at"`

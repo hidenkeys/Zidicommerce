@@ -189,6 +189,8 @@ type KnowledgeEntryFilter struct {
 }
 
 type DocumentSourceInput struct {
+	Kind             string `json:"kind"`
+	AutoApprove      bool   `json:"auto_approve"`
 	Title            string `json:"title"`
 	SourceType       string `json:"source_type"`
 	Status           string `json:"status"`
@@ -298,4 +300,14 @@ type PreviewStep struct {
 	ResponseMode string   `json:"response_mode"`
 	Options      []string `json:"options"`
 	NextStepKey  string   `json:"next_step_key"`
+}
+
+type DocumentUploadFile struct {
+	Name string `json:"name"`
+	Data string `json:"data"`
+}
+type DocumentUploadInput struct {
+	Files       []DocumentUploadFile `json:"files"`
+	Kind        string               `json:"kind"`
+	AutoApprove bool                 `json:"auto_approve"`
 }

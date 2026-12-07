@@ -34,6 +34,7 @@ type Options struct {
 type Service struct {
 	db        *gorm.DB
 	commerce  *core.Service
+	knowledge KnowledgeService
 	chat      provider.ChatProvider
 	extractor provider.ChatProvider
 	options   Options
@@ -217,6 +218,11 @@ func (s *Service) complete(ctx context.Context, a auth.CurrentUser, feature stri
 }
 func wantsImport(input MessageInput) bool {
 	text := strings.ToLower(input.Text)
+	for _, word := range []string{"knowledge", "faq", "policy", "terms", "conditions", "about my business", "about us", "business information", "team", "staff", "user", "member", "invite", "remove", "role"} {
+		if strings.Contains(text, word) {
+			return false
+		}
+	}
 	if len(input.Attachments) > 0 || strings.Contains(text, "\n") || strings.Contains(text, "import") || strings.Contains(text, "paste") || strings.Contains(text, "add product") || strings.Contains(text, "add menu") {
 		return true
 	}
@@ -497,6 +503,10 @@ func (s *Service) Chat(ctx context.Context, a auth.CurrentUser, id uuid.UUID, in
 			prompt += flowStudioPrompt(input.Page)
 		}
 		messages := append([]provider.Message{{Role: "system", Content: prompt}}, history...)
+		if len(parts) > 0 {
+			userParts := append([]provider.ContentPart{{Type: "text", Text: input.Text}}, parts...)
+			messages[len(messages)-1] = provider.Message{Role: "user", Parts: userParts}
+		}
 		for round := 0; round < 4; round++ {
 			response, e := s.complete(ctx, a, "chat", s.chat, provider.ChatRequest{Messages: messages, Tools: tools, MaxTokens: 2000})
 			if e != nil {

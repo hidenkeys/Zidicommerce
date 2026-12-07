@@ -170,9 +170,6 @@ func TestSetupStatusAndActions(t *testing.T) {
 	if err := s.db.AutoMigrate(&core.PaymentConfiguration{}, &core.Channel{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.db.Exec("CREATE TABLE organization_memberships (organization_id text, status text)").Error; err != nil {
-		t.Fatal(err)
-	}
 	data, err := s.runRead(context.Background(), a, "setup_status", map[string]any{})
 	if err != nil {
 		t.Fatal(err)

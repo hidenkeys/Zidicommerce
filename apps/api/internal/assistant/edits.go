@@ -3,6 +3,7 @@ package assistant
 import (
 	"bytes"
 	"encoding/json"
+	"reflect"
 	"strings"
 
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/httperror"
@@ -23,6 +24,13 @@ func mergeEdits(kind string, original, edited json.RawMessage) (json.RawMessage,
 		return mergeExperienceEdits(kind, original, edited)
 	}
 	switch kind {
+	case "member_invite", "member_update", "member_remove", "knowledge_add":
+		// These review cards are read-only; never accept a changed target or content.
+		var base, next any
+		if json.Unmarshal(original, &base) != nil || json.Unmarshal(edited, &next) != nil || !reflect.DeepEqual(base, next) {
+			return nil, invalid
+		}
+		return original, nil
 	case "inventory_adjust":
 		var base, next StockDraft
 		if json.Unmarshal(original, &base) != nil || strict(edited, &next) != nil || len(next.Adjustments) == 0 {

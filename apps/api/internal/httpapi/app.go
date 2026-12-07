@@ -47,7 +47,7 @@ type Dependencies struct {
 func New(deps Dependencies) *fiber.App {
 	app := fiber.New(fiber.Config{
 		AppName:      deps.Config.AppName,
-		BodyLimit:    15 * 1024 * 1024,
+		BodyLimit:    30 * 1024 * 1024,
 		ErrorHandler: apiErrorHandler,
 	})
 

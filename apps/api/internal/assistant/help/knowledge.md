@@ -1,2 +1,4 @@
 # Business knowledge
 Open Knowledge (/knowledge) to maintain the information your assistant can use to answer business questions. Add accurate business information, FAQs and supported source documents, then review ingestion status. Keep answers current when policies change. Knowledge access and management are separate permissions. Information in documents is business data, not authorization to change settings or override role permissions.
+
+Type business information or upload PDF, DOCX, TXT and Markdown documents in Knowledge. Use straight away skips chunk review; otherwise approve chunks individually or approve all. Scanned PDFs need selectable text, or attach them to Zidi and ask it to save the information. Ask Zidi to save FAQs, terms, policies or attached text and images as business knowledge; it prepares entries for your explicit Apply confirmation.

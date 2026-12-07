@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/mail"
 	"regexp"
 	"strings"
 	"time"
@@ -143,7 +144,7 @@ func (s *Service) ListMembers(ctx context.Context, actor auth.CurrentUser) ([]or
 	}
 	var members []organization.OrganizationMembership
 	err := s.db.WithContext(ctx).
-		Where("organization_id = ?", actor.OrganizationID).
+		Where("organization_id = ? AND status <> ?", actor.OrganizationID, MemberStatusRemoved).
 		Preload("User").
 		Order("created_at ASC").
 		Find(&members).Error
@@ -168,7 +169,16 @@ func (s *Service) InviteMember(ctx context.Context, actor auth.CurrentUser, inpu
 		}
 	}
 
+	if _, err := mail.ParseAddress(input.Email); err != nil || strings.ContainsAny(input.Email, " <>") {
+		return organization.OrganizationInvitation{}, "", httperror.BadRequest("Email address is not valid")
+	}
+	if len(input.FirstName) > 100 || len(input.LastName) > 100 {
+		return organization.OrganizationInvitation{}, "", httperror.BadRequest("Names must be 100 characters or fewer")
+	}
 	if err := s.ensureInviteeNotMember(ctx, actor.OrganizationID, input.Email); err != nil {
+		return organization.OrganizationInvitation{}, "", err
+	}
+	if err := s.ensureMemberNameAvailable(s.db.WithContext(ctx), actor.OrganizationID, input.FirstName, input.LastName, input.Email); err != nil {
 		return organization.OrganizationInvitation{}, "", err
 	}
 
@@ -343,6 +353,9 @@ func (s *Service) AcceptInvitation(ctx context.Context, input AcceptInvitationIn
 		var user organization.User
 		err := tx.Where("lower(email) = ?", strings.ToLower(invitation.Email)).First(&user).Error
 		if err == gorm.ErrRecordNotFound {
+			if nameErr := s.ensureMemberNameAvailable(tx, invitation.OrganizationID, defaultString(input.FirstName, invitation.FirstName), defaultString(input.LastName, invitation.LastName), invitation.Email); nameErr != nil {
+				return nameErr
+			}
 			hash, hashErr := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 			if hashErr != nil {
 				return hashErr
@@ -405,6 +418,14 @@ func (s *Service) UpdateMember(ctx context.Context, actor auth.CurrentUser, memb
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("organization_id = ? AND id = ?", actor.OrganizationID, memberID).First(&membership).Error; err != nil {
 			return mapNotFound(err, "Member not found")
 		}
+		if membership.Status == MemberStatusRemoved {
+			return mapNotFound(gorm.ErrRecordNotFound, "Member not found")
+		}
+		if input.Role != "" || input.Status != "" {
+			if err := guardMemberChange(tx, actor, membership); err != nil {
+				return err
+			}
+		}
 		updates := map[string]any{"updated_at": s.now()}
 		effectiveRole := membership.Role.String()
 		action := "member_updated"
@@ -412,6 +433,11 @@ func (s *Service) UpdateMember(ctx context.Context, actor auth.CurrentUser, memb
 			role := authz.Role(strings.ToLower(strings.TrimSpace(input.Role)))
 			if !isAssignableMerchantRole(role) {
 				return httperror.BadRequest("Role is not assignable")
+			}
+			if membership.Role == authz.MerchantAdmin && role != authz.MerchantAdmin {
+				if err := ensureAnotherActiveAdmin(tx, actor.OrganizationID, membership.ID); err != nil {
+					return err
+				}
 			}
 			updates["role"] = role
 			effectiveRole = role.String()
@@ -421,6 +447,11 @@ func (s *Service) UpdateMember(ctx context.Context, actor auth.CurrentUser, memb
 			status := strings.ToLower(strings.TrimSpace(input.Status))
 			if status != "active" && status != "disabled" {
 				return httperror.BadRequest("Unsupported member status")
+			}
+			if status == "disabled" && membership.Role == authz.MerchantAdmin {
+				if err := ensureAnotherActiveAdmin(tx, actor.OrganizationID, membership.ID); err != nil {
+					return err
+				}
 			}
 			updates["status"] = status
 			if status == "disabled" {
@@ -451,6 +482,104 @@ func (s *Service) UpdateMember(ctx context.Context, actor auth.CurrentUser, memb
 			return err
 		}
 		return s.auditTx(tx, &actor.OrganizationID, &actor.ID, "member", &membership.UserID, action, "{}")
+	})
+	return membership, err
+}
+
+// MemberStatusRemoved keeps the membership row so the legacy single-workspace
+// session fallback cannot grant access again after removal.
+const MemberStatusRemoved = "removed"
+
+// guardMemberChange blocks changes to your own access and to the workspace owner.
+func guardMemberChange(tx *gorm.DB, actor auth.CurrentUser, membership organization.OrganizationMembership) error {
+	if membership.UserID == actor.ID {
+		return httperror.Forbidden("You can't change your own role or access. Ask another administrator.")
+	}
+	if membership.IsOwner {
+		return httperror.Forbidden("The workspace owner's role and access can't be changed")
+	}
+	return nil
+}
+
+func ensureAnotherActiveAdmin(tx *gorm.DB, organizationID, exceptMembershipID uuid.UUID) error {
+	var admins int64
+	if err := tx.Model(&organization.OrganizationMembership{}).
+		Where("organization_id = ? AND id <> ? AND role = ? AND status = ?", organizationID, exceptMembershipID, authz.MerchantAdmin, "active").
+		Count(&admins).Error; err != nil {
+		return err
+	}
+	if admins == 0 {
+		return httperror.Conflict("The workspace needs at least one active administrator")
+	}
+	return nil
+}
+
+// ensureMemberNameAvailable keeps full names unique among a workspace's members
+// and pending invitations, so people can be told apart (including by Zidi).
+func (s *Service) ensureMemberNameAvailable(db *gorm.DB, organizationID uuid.UUID, firstName, lastName, exceptEmail string) error {
+	full := strings.ToLower(strings.Join(strings.Fields(firstName+" "+lastName), " "))
+	if full == "" {
+		return nil
+	}
+	expr := "lower(regexp_replace(trim(coalesce(%s.first_name,'') || ' ' || coalesce(%s.last_name,'')), '\\s+', ' ', 'g'))"
+	if db.Dialector.Name() != "postgres" {
+		expr = "lower(trim(coalesce(%s.first_name,'') || ' ' || coalesce(%s.last_name,'')))"
+	}
+	var members int64
+	if err := db.Table("organization_memberships AS m").Joins("JOIN users AS u ON u.id = m.user_id").
+		Where("m.organization_id = ? AND m.status = ? AND lower(u.email) <> ? AND "+fmt.Sprintf(expr, "u", "u")+" = ?", organizationID, "active", strings.ToLower(exceptEmail), full).
+		Count(&members).Error; err != nil {
+		return err
+	}
+	var invites int64
+	if err := db.Table("organization_invitations AS i").
+		Where("i.organization_id = ? AND i.status = ? AND lower(i.email) <> ? AND "+fmt.Sprintf(expr, "i", "i")+" = ?", organizationID, "pending", strings.ToLower(exceptEmail), full).
+		Count(&invites).Error; err != nil {
+		return err
+	}
+	if members+invites > 0 {
+		return httperror.Conflict(fmt.Sprintf("Someone named %s is already in this workspace or invited. Use a different name, such as adding a last name or initial.", strings.TrimSpace(firstName+" "+lastName)))
+	}
+	return nil
+}
+
+// RemoveMember takes a person's access to the workspace away. Their user account
+// is kept, so they can be invited again later.
+func (s *Service) RemoveMember(ctx context.Context, actor auth.CurrentUser, memberID uuid.UUID) (organization.OrganizationMembership, error) {
+	if err := s.authorize(ctx, actor, authz.PermissionStaffRemove, "member", &memberID); err != nil {
+		return organization.OrganizationMembership{}, err
+	}
+	var membership organization.OrganizationMembership
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("organization_id = ? AND id = ?", actor.OrganizationID, memberID).Preload("User").First(&membership).Error; err != nil {
+			return mapNotFound(err, "Member not found")
+		}
+		if membership.Status == MemberStatusRemoved {
+			return mapNotFound(gorm.ErrRecordNotFound, "Member not found")
+		}
+		if membership.UserID == actor.ID {
+			return httperror.Forbidden("You can't remove yourself. Ask another administrator.")
+		}
+		if membership.IsOwner {
+			return httperror.Forbidden("The workspace owner can't be removed")
+		}
+		if membership.Role == authz.MerchantAdmin && membership.Status == "active" {
+			if err := ensureAnotherActiveAdmin(tx, actor.OrganizationID, membership.ID); err != nil {
+				return err
+			}
+		}
+		now := s.now()
+		if err := tx.Model(&membership).Updates(map[string]any{"status": MemberStatusRemoved, "updated_at": now}).Error; err != nil {
+			return err
+		}
+		membership.Status = MemberStatusRemoved
+		if err := tx.Where("organization_id = ? AND user_id = ?", actor.OrganizationID, membership.UserID).Delete(&StoreUserAssignment{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&organization.User{}).Where("id = ? AND organization_id = ?", membership.UserID, actor.OrganizationID).Updates(map[string]any{"organization_id": nil, "updated_at": now}).Error; err != nil {
+			return err
+		}
+		return s.auditTx(tx, &actor.OrganizationID, &actor.ID, "member", &membership.UserID, "member_removed", fmt.Sprintf(`{"email":%q}`, membership.User.Email))
 	})
 	return membership, err
 }

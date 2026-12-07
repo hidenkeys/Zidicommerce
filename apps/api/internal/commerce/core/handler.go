@@ -35,6 +35,7 @@ func (h *Handler) Register(router fiber.Router) {
 	router.Get("/organizations/current/invitations", h.listInvitations)
 	router.Post("/organizations/current/invitations/:id/resend", h.resendInvitation)
 	router.Patch("/organizations/current/members/:id", h.updateMember)
+	router.Delete("/organizations/current/members/:id", h.removeMember)
 	router.Get("/organizations/current/members/:id/stores", h.listMemberStores)
 	router.Put("/organizations/current/members/:id/stores", h.assignMemberStores)
 	router.Get("/organizations/current/audit-logs", h.listAuditLogs)
@@ -214,6 +215,15 @@ func (h *Handler) updateMember(c *fiber.Ctx) error {
 		return err
 	}
 	data, err := h.service.UpdateMember(c.UserContext(), mustUser(c), id, input)
+	return respond(c, data, err)
+}
+
+func (h *Handler) removeMember(c *fiber.Ctx) error {
+	id, err := paramID(c, "id")
+	if err != nil {
+		return err
+	}
+	data, err := h.service.RemoveMember(c.UserContext(), mustUser(c), id)
 	return respond(c, data, err)
 }
 

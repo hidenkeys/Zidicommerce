@@ -322,7 +322,7 @@ func TestPhase3HelpActionsMockAndPage(t *testing.T) {
 			}
 		})
 	}
-	for _, text := range []string{"refund this", "cancel order", "payments settings", "change role", "publish flow", "activate channel"} {
+	for _, text := range []string{"refund this", "cancel order", "payments settings", "publish flow", "activate channel"} {
 		turn, err := s.Chat(ctx, a, sess.ID, MessageInput{Text: text})
 		if err != nil {
 			t.Fatal(err)

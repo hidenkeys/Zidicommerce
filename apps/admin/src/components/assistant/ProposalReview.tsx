@@ -3,6 +3,8 @@ import { Badge, Button, ErrorState, Field, Input, Modal, Select, Textarea } from
 import { CatalogueDraftReview } from './CatalogueDraftReview';
 import { assistantApi, type Proposal, type ProposalPayload, type InventoryAdjustProposal, type ProductUpdateProposal, type StoreHoursProposal } from './api';
 import './proposal-review.css';
+import { humanStatus } from '../../lib/format';
+import type { MemberInviteProposal, MemberUpdateProposal, MemberRemoveProposal, KnowledgeAddProposal } from './api';
 import { ExperienceDraftReview, ExperienceEditReview } from './ExperienceReview';
 import type { ExperienceStep } from './api';
 
@@ -21,7 +23,7 @@ function useReview<T extends Proposal>({ proposal, canWrite = true, canApply = t
     if (disabled || !canApply || !valid) return;
     setBusy(true); setError('');
     try { const response = await assistantApi.applyProposal(current.id, payload); setCurrent({ ...response.proposal, result: response.result }); setConfirm(false); onApplied?.(response.result); }
-    catch (cause) { const stale = (cause as { status?: number }).status === 409; setConflict(stale); setError(stale ? 'Values changed since this draft was created. Ask Zidi for a fresh draft.' : cause instanceof Error ? cause.message : 'Could not apply this draft. Please try again.'); setConfirm(false); }
+    catch (cause) { const stale = (cause as { status?: number }).status === 409; setConflict(stale); setError(stale && !['member_invite', 'member_update', 'member_remove', 'knowledge_add'].includes(current.kind) ? 'Values changed since this draft was created. Ask Zidi for a fresh draft.' : cause instanceof Error ? cause.message : 'Could not apply this draft. Please try again.'); setConfirm(false); }
     finally { setBusy(false); }
   }
   async function discard() {
@@ -76,9 +78,32 @@ export function StoreHoursReview(props: ReviewProps<StoreHoursProposal>) {
   })}</div></>;
   return ReviewFrame({ title: 'Store hours', state, payload, valid, children });
 }
+export function MemberReview(props: ReviewProps<MemberInviteProposal | MemberUpdateProposal | MemberRemoveProposal>) {
+  const state = useReview(props);
+  const { proposal } = props;
+  const payload = proposal.payload;
+  let children: ReactNode;
+  if (proposal.kind === 'member_invite') {
+    const invite = proposal.payload;
+    children = <><h4>{invite.first_name} {invite.last_name}</h4><p>{invite.email}</p><p>Role: <strong>{humanStatus(invite.role)}</strong></p><p>Stores: {invite.stores?.length ? invite.stores.join(', ') : 'No store assignments'}</p><p className="zidi-assistant-muted">Applying this draft sends an invitation email.</p></>;
+  } else {
+    const member = proposal.payload;
+    children = <><h4>{member.member_name}</h4><p>{member.email}</p>{proposal.kind === 'member_remove' ? <p>Remove this member’s workspace access.</p> : <>{member.role && <p>Role: {humanStatus(member.current_role)} → <strong>{humanStatus(member.role)}</strong></p>}{member.status && <p>Access: {humanStatus(member.current_status)} → <strong>{humanStatus(member.status)}</strong></p>}</>}</>;
+  }
+  return ReviewFrame({ title: proposal.kind === 'member_invite' ? 'Team invitation' : proposal.kind === 'member_remove' ? 'Member removal' : 'Member update', state, payload, valid: true, children });
+}
+export function KnowledgeAddReview(props: ReviewProps<KnowledgeAddProposal>) {
+  const state = useReview(props);
+  const payload = props.proposal.payload;
+  const valid = payload.entries.length > 0 && payload.entries.length <= 50 && payload.entries.every(entry => entry.title.trim() && entry.title.length <= 200 && entry.content.trim() && entry.content.length <= 6000);
+  const children = <><p>{payload.entries.length} knowledge {payload.entries.length === 1 ? 'entry' : 'entries'} will become active.</p>{payload.entries.map((entry, index) => <article className="zidi-proposal-change" key={index}><h4>{entry.title}</h4><Badge tone="info">{humanStatus(entry.kind)}</Badge><p style={{ whiteSpace: 'pre-wrap' }}>{entry.content}</p></article>)}</>;
+  return ReviewFrame({ title: 'Business knowledge', state, payload, valid, children });
+}
 export function ProposalReview(props: ReviewProps) {
   const { proposal } = props;
   switch (proposal.kind) {
+    case 'member_invite': case 'member_update': case 'member_remove': return <MemberReview {...props} proposal={proposal} />;
+    case 'knowledge_add': return <KnowledgeAddReview {...props} proposal={proposal} />;
     case 'experience_draft': return <ExperienceDraftReview {...props} proposal={proposal} />;
     case 'experience_edit': return <ExperienceEditReview {...props} proposal={proposal} />;
     case 'catalogue_import': return <CatalogueDraftReview {...props} proposal={proposal} />;

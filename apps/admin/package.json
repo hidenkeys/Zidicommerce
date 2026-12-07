@@ -11,7 +11,8 @@
     "test:staging:studio": "node tests/staging-studio.mjs",
     "test:components": "node --test tests/*.test.mjs",
     "test:staging:navigation": "node tests/staging-navigation.mjs",
-    "check:contrast": "node ../../scripts/check-contrast.mjs"
+    "check:contrast": "node ../../scripts/check-contrast.mjs",
+    "test": "vitest"
   },
   "dependencies": {
     "@zidicommerce/shared": "*",
@@ -21,11 +22,15 @@
     "react-router-dom": "^7.0.2"
   },
   "devDependencies": {
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.3.3",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "jsdom": "^16.7.0",
     "playwright": "^1.65.1",
     "typescript": "^5.6.3",
-    "vite": "^6.0.1"
+    "vite": "^6.0.1",
+    "vitest": "^2.1.9"
   }
 }

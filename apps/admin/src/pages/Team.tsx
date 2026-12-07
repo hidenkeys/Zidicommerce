@@ -1,15 +1,18 @@
 import { FormEvent, useEffect, useState } from "react";
-import { apiGet, apiPatch, apiPost, apiPut } from "../api/client";
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "../api/client";
 import { useAuth } from "../auth";
 import { Badge, Card, ConfirmButton, Drawer, EmptyState, Flash, FormGrid, LoadingState, Page, SectionHeader } from "../components/ui";
 import { humanStatus, roleLabel, type Row } from "../lib/format";
 import { hasPermission } from "../lib/permissions";
+import { memberLockReason } from "../lib/team";
 
-type Member = Row & { id: string; role?: string; status?: string; user?: Row };
+type Member = Row & { id: string; user_id?: string; role?: string; status?: string; is_owner?: boolean; user?: Row };
 type Store = Row & { id: string; name?: string };
 type Invitation = Row & {
   id: string;
   email?: string;
+  first_name?: string;
+  last_name?: string;
   role?: string;
   status?: string;
   expires_at?: string;
@@ -131,8 +134,30 @@ export function TeamPage() {
   }
 
   async function updateMember(id: string, payload: Row) {
-    await apiPatch<Row>(`/organizations/current/members/${id}`, payload);
-    await load();
+    setMessage("");
+    setFlash("");
+    try {
+      await apiPatch<Row>(`/organizations/current/members/${id}`, payload);
+      setFlash("Team member updated.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Team member could not be updated");
+    } finally {
+      await load();
+    }
+  }
+
+  async function removeMember(member: Member) {
+    setMessage("");
+    setFlash("");
+    try {
+      await apiDelete<Row>(`/organizations/current/members/${member.id}`);
+      setFlash(`${memberName(member)} was removed from the workspace.`);
+      if (selectedMember === member.id) setSelectedMember("");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Team member could not be removed");
+    } finally {
+      await load();
+    }
   }
 
   async function saveAccess() {
@@ -180,6 +205,7 @@ export function TeamPage() {
             <table>
               <thead>
                 <tr>
+                  <th>Name</th>
                   <th>Email</th>
                   <th>Role</th>
                   <th>Email status</th>
@@ -190,6 +216,7 @@ export function TeamPage() {
               <tbody>
                 {pendingInvites.map((invitation) => (
                   <tr key={invitation.id}>
+                    <td>{[invitation.first_name, invitation.last_name].filter(Boolean).join(" ") || "—"}</td>
                     <td>{invitation.email}</td>
                     <td>{roleLabel(String(invitation.role ?? ""))}</td>
                     <td>
@@ -222,25 +249,28 @@ export function TeamPage() {
                 </tr>
               </thead>
               <tbody>
-                {members.map((member) => (
+                {members.map((member) => { const locked = memberLockReason(member, String(user.id ?? "")); return (
                   <tr key={member.id} className={selectedMember === member.id ? "selected-row" : undefined}>
                     <td><button type="button" className="table-record-link" onClick={() => setSelectedMember(member.id)} aria-label={`View team member ${memberName(member)}`}>{memberName(member)}</button></td>
                     <td>{String(member.user?.email ?? "")}</td>
                     <td>
-                      {canUpdateStaff ? <select aria-label={`Role for ${memberName(member)}`} value={String(member.role ?? "viewer")} onChange={(event) => void updateMember(member.id, { role: event.target.value })}>
+                      {canUpdateStaff && !locked ? <select aria-label={`Role for ${memberName(member)}`} value={String(member.role ?? "viewer")} onChange={(event) => void updateMember(member.id, { role: event.target.value })}>
                         {roles.map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}
-                      </select> : roleLabel(String(member.role ?? "viewer"))}
+                      </select> : <>{roleLabel(String(member.role ?? "viewer"))}{locked ? <> <Badge tone="neutral">{locked}</Badge></> : null}</>}
                     </td>
                     <td><Badge tone={member.status === "active" ? "success" : "warning"}>{humanStatus(member.status)}</Badge></td>
                     <td>
-                      {canRemoveStaff ? member.status === "disabled" ? (
+                      {canUpdateStaff && !locked ? member.status === "disabled" ? (
                         <button type="button" onClick={() => void updateMember(member.id, { status: "active" })}>Reactivate</button>
                       ) : (
                         <ConfirmButton label="Deactivate" confirm={`${memberName(member)} will lose access until reactivated.`} onConfirm={() => void updateMember(member.id, { status: "disabled" })} tone="danger" />
                       ) : null}
+                      {canRemoveStaff && !locked ? (
+                        <ConfirmButton label="Remove" confirm={`${memberName(member)} will be removed from this workspace. You can invite them again later.`} onConfirm={() => void removeMember(member)} tone="danger" />
+                      ) : null}
                     </td>
                   </tr>
-                ))}
+                ); })}
               </tbody>
             </table>
           </div>

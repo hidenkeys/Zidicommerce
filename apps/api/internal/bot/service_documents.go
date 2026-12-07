@@ -13,6 +13,7 @@ import (
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/commerce/core"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/httperror"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const documentChunkMaxLength = 1200
@@ -70,6 +71,7 @@ func (s *Service) GetDocumentSource(ctx context.Context, actor auth.CurrentUser,
 	}
 	source.LinkedKnowledgeCount = sources[0].LinkedKnowledgeCount
 	source.ActiveLinkedKnowledgeCount = sources[0].ActiveLinkedKnowledgeCount
+	source.ReviewRequiredChunkCount = sources[0].ReviewRequiredChunkCount
 	return source, nil
 }
 
@@ -91,6 +93,13 @@ func (s *Service) CreateDocumentSource(ctx context.Context, actor auth.CurrentUs
 				return err
 			}
 		}
+		if input.AutoApprove {
+			for _, chunk := range chunks {
+				if _, err := s.approveDocumentChunkTx(ctx, tx, actor, chunk.ID, DocumentChunkApprovalInput{Kind: input.Kind}, false); err != nil {
+					return err
+				}
+			}
+		}
 		return auditTx(tx, actor.OrganizationID, actor.ID, "merchant_document_source", source.ID, "document_source_created", documentSourceAuditMetadata(source, len(chunks)))
 	})
 	if err != nil {
@@ -107,11 +116,24 @@ func (s *Service) UpdateDocumentSource(ctx context.Context, actor auth.CurrentUs
 	if err := s.db.WithContext(ctx).Where("organization_id = ? AND id = ?", actor.OrganizationID, sourceID).First(&source).Error; err != nil {
 		return DocumentSource{}, mapNotFound(err, "Document source not found")
 	}
+	if input.Kind != "" && !validKnowledgeKind(input.Kind) {
+		return DocumentSource{}, httperror.BadRequest("Knowledge kind is not valid")
+	}
+	if input.Kind != "" {
+		var metadata map[string]any
+		rawMetadata := firstNonEmptyString(input.Metadata, source.Metadata, "{}")
+		_ = json.Unmarshal([]byte(rawMetadata), &metadata)
+		if metadata == nil {
+			metadata = map[string]any{}
+		}
+		metadata["knowledge_kind"] = input.Kind
+		input.Metadata = jsonValue(metadata)
+	}
 	updates, drafts, err := documentSourceUpdates(source.Title, input)
 	if err != nil {
 		return DocumentSource{}, err
 	}
-	if len(updates) == 0 && drafts == nil {
+	if len(updates) == 0 && drafts == nil && !input.AutoApprove {
 		return s.GetDocumentSource(ctx, actor, sourceID)
 	}
 	updates["updated_at"] = s.now()
@@ -128,6 +150,17 @@ func (s *Service) UpdateDocumentSource(ctx context.Context, actor auth.CurrentUs
 			chunks := documentChunksFromDrafts(actor.OrganizationID, source.ID, drafts)
 			if len(chunks) > 0 {
 				if err := tx.Create(&chunks).Error; err != nil {
+					return err
+				}
+			}
+		}
+		if input.AutoApprove {
+			var chunks []DocumentChunk
+			if err := tx.Where("organization_id = ? AND document_source_id = ? AND status NOT IN ?", actor.OrganizationID, source.ID, []string{DocumentChunkStatusArchived, DocumentChunkStatusApproved}).Order("chunk_index ASC").Find(&chunks).Error; err != nil {
+				return err
+			}
+			for _, chunk := range chunks {
+				if _, err := s.approveDocumentChunkTx(ctx, tx, actor, chunk.ID, DocumentChunkApprovalInput{Kind: input.Kind}, false); err != nil {
 					return err
 				}
 			}
@@ -227,8 +260,22 @@ func (s *Service) ApproveDocumentChunk(ctx context.Context, actor auth.CurrentUs
 		return DocumentChunk{}, httperror.Forbidden("You cannot manage merchant documents")
 	}
 	var chunk DocumentChunk
-	if err := s.db.WithContext(ctx).Where("organization_id = ? AND id = ?", actor.OrganizationID, chunkID).First(&chunk).Error; err != nil {
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var err error
+		chunk, err = s.approveDocumentChunkTx(ctx, tx, actor, chunkID, input, false)
+		return err
+	})
+	return chunk, err
+}
+
+func (s *Service) approveDocumentChunkTx(ctx context.Context, tx *gorm.DB, actor auth.CurrentUser, chunkID uuid.UUID, input DocumentChunkApprovalInput, onlyPending bool) (DocumentChunk, error) {
+	var chunk DocumentChunk
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("organization_id = ? AND id = ?", actor.OrganizationID, chunkID).First(&chunk).Error; err != nil {
 		return DocumentChunk{}, mapNotFound(err, "Document chunk not found")
+	}
+	// A single-chunk review may finish while bulk approval waits for this lock.
+	if onlyPending && (chunk.Status == DocumentChunkStatusApproved || chunk.Status == DocumentChunkStatusArchived) {
+		return chunk, nil
 	}
 	if chunk.Status == DocumentChunkStatusArchived {
 		return DocumentChunk{}, httperror.BadRequest("Archived document chunks cannot be approved")
@@ -237,7 +284,7 @@ func (s *Service) ApproveDocumentChunk(ctx context.Context, actor auth.CurrentUs
 		return DocumentChunk{}, httperror.BadRequest("Document chunk content is required")
 	}
 	var source DocumentSource
-	if err := s.db.WithContext(ctx).Where("organization_id = ? AND id = ?", actor.OrganizationID, chunk.DocumentSourceID).First(&source).Error; err != nil {
+	if err := tx.Where("organization_id = ? AND id = ?", actor.OrganizationID, chunk.DocumentSourceID).First(&source).Error; err != nil {
 		return DocumentChunk{}, mapNotFound(err, "Document source not found")
 	}
 	approvedAt := s.now()
@@ -247,7 +294,7 @@ func (s *Service) ApproveDocumentChunk(ctx context.Context, actor auth.CurrentUs
 		return DocumentChunk{}, err
 	}
 	s.applyKnowledgeEmbeddingLifecycle(&entry)
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = func() error {
 		now := approvedAt
 		knowledgeAction := "knowledge_entry_created_from_document"
 		if chunk.KnowledgeEntryID != nil {
@@ -283,11 +330,11 @@ func (s *Service) ApproveDocumentChunk(ctx context.Context, actor auth.CurrentUs
 			return err
 		}
 		return auditTx(tx, actor.OrganizationID, actor.ID, "merchant_knowledge_entry", entry.ID, knowledgeAction, documentKnowledgeAuditMetadata(entry, source, chunk))
-	})
+	}()
 	if err != nil {
 		return DocumentChunk{}, err
 	}
-	if err := s.db.WithContext(ctx).Where("organization_id = ? AND id = ?", actor.OrganizationID, chunkID).First(&chunk).Error; err != nil {
+	if err := tx.Where("organization_id = ? AND id = ?", actor.OrganizationID, chunkID).First(&chunk).Error; err != nil {
 		return DocumentChunk{}, err
 	}
 	return chunk, nil
@@ -317,12 +364,15 @@ func (s *Service) ArchiveDocumentChunk(ctx context.Context, actor auth.CurrentUs
 }
 
 func documentSourceFromInput(actor auth.CurrentUser, input DocumentSourceInput, requireText bool) (DocumentSource, []documentChunkDraft, error) {
+	if input.Kind != "" && !validKnowledgeKind(input.Kind) {
+		return DocumentSource{}, nil, httperror.BadRequest("Knowledge kind is not valid")
+	}
 	sourceType := strings.ToLower(strings.TrimSpace(input.SourceType))
 	if sourceType == "" {
 		sourceType = DocumentSourcePastedText
 	}
-	if sourceType != DocumentSourcePastedText && sourceType != DocumentSourceManual {
-		return DocumentSource{}, nil, httperror.BadRequest("Only pasted text and manual document sources are supported in this phase")
+	if sourceType != DocumentSourcePastedText && sourceType != DocumentSourceManual && sourceType != DocumentSourceUpload {
+		return DocumentSource{}, nil, httperror.BadRequest("Only pasted text, manual and upload document sources are supported")
 	}
 	title := strings.TrimSpace(input.Title)
 	if title == "" {
@@ -342,6 +392,15 @@ func documentSourceFromInput(actor auth.CurrentUser, input DocumentSourceInput, 
 	}
 	if !validDocumentSourceStatus(status) {
 		return DocumentSource{}, nil, httperror.BadRequest("Document source status is not valid")
+	}
+	if input.Kind != "" {
+		var metadata map[string]any
+		_ = json.Unmarshal([]byte(jsonObject(input.Metadata)), &metadata)
+		if metadata == nil {
+			metadata = map[string]any{}
+		}
+		metadata["knowledge_kind"] = input.Kind
+		input.Metadata = jsonValue(metadata)
 	}
 	return DocumentSource{
 		ID:               uuid.New(),
@@ -368,8 +427,8 @@ func documentSourceUpdates(currentTitle string, input DocumentSourceInput) (map[
 	}
 	if strings.TrimSpace(input.SourceType) != "" {
 		sourceType := strings.ToLower(strings.TrimSpace(input.SourceType))
-		if sourceType != DocumentSourcePastedText && sourceType != DocumentSourceManual {
-			return nil, nil, httperror.BadRequest("Only pasted text and manual document sources are supported in this phase")
+		if sourceType != DocumentSourcePastedText && sourceType != DocumentSourceManual && sourceType != DocumentSourceUpload {
+			return nil, nil, httperror.BadRequest("Only pasted text, manual and upload document sources are supported")
 		}
 		updates["source_type"] = sourceType
 	}
@@ -444,6 +503,13 @@ func knowledgeInputFromChunk(chunk DocumentChunk, source DocumentSource, actor a
 		title = firstNonEmptyString(chunk.Title, chunk.Heading, fmt.Sprintf("Document chunk %d", chunk.ChunkIndex+1))
 	}
 	kind := strings.ToLower(strings.TrimSpace(input.Kind))
+	if kind == "" {
+		var metadata map[string]any
+		_ = json.Unmarshal([]byte(source.Metadata), &metadata)
+		if value, ok := metadata["knowledge_kind"].(string); ok {
+			kind = value
+		}
+	}
 	if kind == "" {
 		kind = inferKnowledgeKindFromDocument(title + " " + chunk.Heading + " " + chunk.Content)
 	}
@@ -707,13 +773,18 @@ func (s *Service) attachLinkedKnowledgeCounts(ctx context.Context, organizationI
 	}
 	var chunks []DocumentChunk
 	if err := s.db.WithContext(ctx).
-		Where("organization_id = ? AND document_source_id IN ? AND knowledge_entry_id IS NOT NULL", organizationID, sourceIDs).
+		Where("organization_id = ? AND document_source_id IN ?", organizationID, sourceIDs).
 		Find(&chunks).Error; err != nil {
 		return err
 	}
 	entryToSource := map[uuid.UUID]uuid.UUID{}
 	entryIDs := make([]uuid.UUID, 0, len(chunks))
 	for _, chunk := range chunks {
+		if chunk.Status != DocumentChunkStatusApproved && chunk.Status != DocumentChunkStatusArchived {
+			if idx, ok := sourceIndex[chunk.DocumentSourceID]; ok {
+				sources[idx].ReviewRequiredChunkCount++
+			}
+		}
 		if chunk.KnowledgeEntryID == nil {
 			continue
 		}

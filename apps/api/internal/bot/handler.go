@@ -32,6 +32,8 @@ func (h *Handler) Register(router fiber.Router) {
 	router.Delete("/knowledge-entries/:id", h.archiveKnowledgeEntry)
 	router.Get("/document-sources", h.listDocumentSources)
 	router.Post("/document-sources", h.createDocumentSource)
+	router.Post("/document-sources/upload", h.uploadDocumentSources)
+	router.Post("/document-sources/:id/approve-all", h.approveAllDocumentChunks)
 	router.Get("/document-sources/:id", h.getDocumentSource)
 	router.Patch("/document-sources/:id", h.updateDocumentSource)
 	router.Delete("/document-sources/:id", h.archiveDocumentSource)
@@ -660,4 +662,21 @@ func respond(c *fiber.Ctx, data any, err error) error {
 		return err
 	}
 	return c.JSON(fiber.Map{"data": data})
+}
+
+func (h *Handler) uploadDocumentSources(c *fiber.Ctx) error {
+	var input DocumentUploadInput
+	if err := bind(c, &input); err != nil {
+		return err
+	}
+	data, err := h.service.UploadDocumentSources(c.UserContext(), currentUser(c), input)
+	return respond(c, data, err)
+}
+func (h *Handler) approveAllDocumentChunks(c *fiber.Ctx) error {
+	id, err := paramID(c, "id")
+	if err != nil {
+		return err
+	}
+	data, err := h.service.ApproveAllDocumentChunks(c.UserContext(), currentUser(c), id)
+	return respond(c, data, err)
 }

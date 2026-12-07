@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { BusinessKnowledgeAdd } from "../components/BusinessKnowledgeAdd";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../api/client";
 import { useAuth } from "../auth";
 import { Badge, Card, ConfirmButton, Drawer, EmptyState, FilterBar, Flash, FormGrid, LoadingState, Metric, Page, Tabs } from "../components/ui";
@@ -45,6 +46,7 @@ type DocumentSource = Row & {
   raw_text?: string;
   error_message?: string;
   chunks?: DocumentChunk[];
+  review_required_chunk_count?: number;
   linked_knowledge_count?: number;
   active_linked_knowledge_count?: number;
 };
@@ -144,6 +146,7 @@ export function KnowledgePage() {
   const [message, setMessage] = useState("");
   const [flash, setFlash] = useState("");
   const [view, setView] = useState("entries");
+  const [approvingSourceID, setApprovingSourceID] = useState("");
   const [loading, setLoading] = useState(true);
 
   const categories = useMemo(() => {
@@ -264,6 +267,19 @@ export function KnowledgePage() {
     await load();
   }
 
+  async function approveAll(source: DocumentSource) {
+    if (approvingSourceID) return;
+    setApprovingSourceID(source.id);
+    try {
+      const response = await apiPost<DocumentSource>(`/document-sources/${source.id}/approve-all`, {});
+      setSelectedSource(response.data);
+      const count = response.data.chunks?.filter(chunk => chunk.status === "approved").length ?? response.data.active_linked_knowledge_count ?? 0;
+      setFlash(`${count} ${count === 1 ? "chunk" : "chunks"} approved into active knowledge.`);
+      await load();
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not approve document chunks"); }
+    finally { setApprovingSourceID(""); }
+  }
+
   async function archiveDocumentSource(source: DocumentSource, archiveLinkedKnowledge = false) {
     const suffix = archiveLinkedKnowledge ? "?archive_linked_knowledge=true" : "";
     const response = await apiDelete<DocumentSource>(`/document-sources/${source.id}${suffix}`);
@@ -321,6 +337,8 @@ export function KnowledgePage() {
     >
       <Flash message={message} />
       <Flash message={flash} tone="success" />
+
+      {canManageKnowledge && <BusinessKnowledgeAdd onAdded={async message => { await load(); setFlash(message); }} />}
 
       <Tabs
         value={view}
@@ -441,7 +459,7 @@ export function KnowledgePage() {
       {view === "documents" ? <>
       <Card>
         <h3>Document ingestion</h3>
-        <p className="muted">Pasted or manual documents are extracted into chunks for review. Chunks are not used by AI until approved into active structured knowledge.</p>
+        <p className="muted">Review document chunks before using them as active business knowledge, or choose “Use straight away” when adding documents.</p>
         {canManageKnowledge ? (
           <form onSubmit={createDocumentSource} className="form-grid" style={{ marginTop: 12 }}>
             <label>
@@ -475,6 +493,7 @@ export function KnowledgePage() {
             <option value="">All sources</option>
             <option value="pasted_text">Pasted text</option>
             <option value="manual">Manual</option>
+            <option value="upload">Upload</option>
           </select>
           <select value={documentFilters.status} onChange={(event) => setDocumentFilters({ ...documentFilters, status: event.target.value })}>
             <option value="">All statuses</option>
@@ -499,6 +518,7 @@ export function KnowledgePage() {
             </span>
             <span className="filter-bar">
               <button type="button" className="ghost" onClick={() => void loadDocumentSource(source.id)}>View chunks</button>
+              {canManageKnowledge && (source.review_required_chunk_count ?? 0) > 0 && <button type="button" disabled={!!approvingSourceID} onClick={() => void approveAll(source)}>Approve all</button>}
               {canManageKnowledge && source.status !== "archived" ? (
                 <>
                   <ConfirmButton label="Archive source" confirm="Archive this document source and its chunks? Linked active knowledge will remain available to AI." onConfirm={() => void archiveDocumentSource(source, false)} tone="danger" />
@@ -515,6 +535,7 @@ export function KnowledgePage() {
       {selectedSource ? (
         <Card>
           <h3>{selectedSource.title}</h3>
+          {canManageKnowledge && reviewChunkCount > 0 && <button type="button" disabled={!!approvingSourceID} onClick={() => void approveAll(selectedSource)}>Approve all</button>}
           <p className="muted">
             {reviewChunkCount} chunks require review. {selectedSource.linked_knowledge_count ?? 0} knowledge entries are linked to this source, including {selectedSource.active_linked_knowledge_count ?? 0} active entries.
           </p>

@@ -32,7 +32,7 @@ func fixture(t *testing.T) (*Service, auth.CurrentUser) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&organization.Organization{}, &organization.User{}, &organization.AuditLog{}, &core.Store{}, &core.StoreHour{}, &core.StoreFulfilmentMode{}, &core.StoreUserAssignment{}, &core.Category{}, &core.Product{}, &core.Variant{}, &core.ProductImage{}, &core.InventoryLevel{}, &core.MerchantImportJob{}, &Session{}, &Message{}, &Proposal{}, &Usage{}); err != nil {
+	if err := db.AutoMigrate(&organization.Organization{}, &organization.User{}, &organization.OrganizationMembership{}, &organization.OrganizationInvitation{}, &organization.AuditLog{}, &core.Store{}, &core.StoreHour{}, &core.StoreFulfilmentMode{}, &core.StoreUserAssignment{}, &core.Category{}, &core.Product{}, &core.Variant{}, &core.ProductImage{}, &core.InventoryLevel{}, &core.MerchantImportJob{}, &Session{}, &Message{}, &Proposal{}, &Usage{}); err != nil {
 		t.Fatal(err)
 	}
 	a := auth.CurrentUser{ID: uuid.New(), OrganizationID: uuid.New(), Role: authz.MerchantAdmin}
@@ -208,7 +208,7 @@ func TestRoleRegistryAndDraftValidation(t *testing.T) {
 	if len(Capabilities(authz.SupportAgent)) != 4 {
 		t.Fatal("support received unauthorized tools")
 	}
-	if len(Capabilities(authz.StoreManager)) != 13 {
+	if len(Capabilities(authz.StoreManager)) != 14 {
 		t.Fatal("manager capabilities")
 	}
 	d := MockDraft("NGN")
@@ -412,7 +412,7 @@ func TestLiveToolOrchestrationAndExtraction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if turn.Messages[1].Content != "No stores yet." || len(f.requests) != 2 || len(f.requests[0].Tools) != 16 {
+	if turn.Messages[1].Content != "No stores yet." || len(f.requests) != 2 || len(f.requests[0].Tools) != 21 {
 		t.Fatal("tool loop did not run")
 	}
 	last := f.requests[1].Messages[len(f.requests[1].Messages)-1]
@@ -657,7 +657,7 @@ func TestRefusalOnlyForRequests(t *testing.T) {
 		"Refund order ZC-1234":                                            true,
 		"Please publish this experience":                                  true,
 		"Can you activate it on my WhatsApp number?":                      true,
-		"Change Ada's role to store manager":                              true,
+		"Change Ada's role to store manager":                              false,
 		"Draft a new experience for Flow Studio.\nMode: guided_questions": false,
 		"When a customer wants to cancel, hand them to staff":             false,
 		"How do I publish an experience?":                                 false,
