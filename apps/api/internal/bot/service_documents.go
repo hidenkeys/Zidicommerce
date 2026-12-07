@@ -144,7 +144,22 @@ func (s *Service) UpdateDocumentSource(ctx context.Context, actor auth.CurrentUs
 				return err
 			}
 		}
+		archivedKnowledge := 0
 		if drafts != nil {
+			// Knowledge made from the old text is out of date once the text changes.
+			linkedIDs, err := linkedKnowledgeIDsForSource(tx, actor.OrganizationID, source.ID)
+			if err != nil {
+				return err
+			}
+			if len(linkedIDs) > 0 {
+				result := tx.Model(&KnowledgeEntry{}).
+					Where("organization_id = ? AND id IN ? AND status <> ?", actor.OrganizationID, linkedIDs, "archived").
+					Updates(map[string]any{"status": "archived", "embedding_status": KnowledgeEmbeddingStatusDisabled, "embedding": nil, "embedding_error": "", "updated_at": s.now()})
+				if result.Error != nil {
+					return result.Error
+				}
+				archivedKnowledge = int(result.RowsAffected)
+			}
 			if err := tx.Where("organization_id = ? AND document_source_id = ?", actor.OrganizationID, source.ID).Delete(&DocumentChunk{}).Error; err != nil {
 				return err
 			}
@@ -166,7 +181,7 @@ func (s *Service) UpdateDocumentSource(ctx context.Context, actor auth.CurrentUs
 				}
 			}
 		}
-		return auditTx(tx, actor.OrganizationID, actor.ID, "merchant_document_source", source.ID, "document_source_updated", jsonValue(map[string]any{"fields": sortedMapKeys(updates), "chunks_refreshed": drafts != nil}))
+		return auditTx(tx, actor.OrganizationID, actor.ID, "merchant_document_source", source.ID, "document_source_updated", jsonValue(map[string]any{"fields": sortedMapKeys(updates), "chunks_refreshed": drafts != nil, "archived_knowledge": archivedKnowledge}))
 	})
 	if err != nil {
 		return DocumentSource{}, err

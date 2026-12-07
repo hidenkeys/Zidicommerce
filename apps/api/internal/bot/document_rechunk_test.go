@@ -101,3 +101,29 @@ func TestRechunkKeepsUnreviewedDocumentsInReview(t *testing.T) {
 		}
 	}
 }
+
+func TestEditingDocumentTextRetiresKnowledgeFromOldText(t *testing.T) {
+	fx := newBotFixture(t)
+	ctx := context.Background()
+	source, err := fx.service.CreateDocumentSource(ctx, fx.actor, DocumentSourceInput{Title: "Delivery policy", RawText: "Delivery takes 48 hours.", AutoApprove: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entries := activeEntries(t, fx); len(entries) != 1 {
+		t.Fatalf("setup: want 1 active entry, got %d", len(entries))
+	}
+	// Without approval the new text waits for review and the old answer is gone.
+	if _, err := fx.service.UpdateDocumentSource(ctx, fx.actor, source.ID, DocumentSourceInput{RawText: "Delivery now takes 24 hours."}); err != nil {
+		t.Fatal(err)
+	}
+	if entries := activeEntries(t, fx); len(entries) != 0 {
+		t.Fatalf("old 48-hour answer still live: %+v", entries)
+	}
+	// With approval only the new text is live.
+	if _, err := fx.service.UpdateDocumentSource(ctx, fx.actor, source.ID, DocumentSourceInput{RawText: "Delivery takes 12 hours.", AutoApprove: true}); err != nil {
+		t.Fatal(err)
+	}
+	if entries := activeEntries(t, fx); len(entries) != 1 || entries[0].Answer != "Delivery takes 12 hours." {
+		t.Fatalf("want only the new answer live, got %+v", entries)
+	}
+}
