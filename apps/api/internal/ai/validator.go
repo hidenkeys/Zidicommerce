@@ -798,14 +798,9 @@ func validateKnowledgeAnswer(answer string, g GroundingContext, result Validatio
 	}
 	normalized := normalizeAnswerFactText(answer)
 	source := normalizeAnswerFactText(evidence)
-	for _, n := range numbersInText(normalizeAIText(answer)) {
-		found := false
-		for _, known := range numbersInText(normalizeAIText(evidence + " " + g.Requested.RawText)) {
-			if n == known {
-				found = true
-			}
-		}
-		if !found {
+	known := knowledgeNumberValues(evidence+" "+g.Requested.RawText, true)
+	for n := range knowledgeNumberValues(answer, false) {
+		if !known[n] {
 			return result.add("unsupported_knowledge_fact")
 		}
 	}
@@ -988,4 +983,37 @@ func flipsNegativeKnowledge(answer, evidence string) bool {
 		}
 	}
 	return false
+}
+
+var knowledgeNumberPattern = regexp.MustCompile(`(\d+(?:[.,]\d+)?)(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?`)
+
+// knowledgeNumberValues returns the numbers in text by value, so "9pm",
+// "9 pm", "9:00 pm" and "21:00" all count as the same closing time.
+func knowledgeNumberValues(text string, bothHalvesOfDay bool) map[string]bool {
+	values := map[string]bool{}
+	for _, m := range knowledgeNumberPattern.FindAllStringSubmatch(strings.ToLower(text), -1) {
+		number := strings.ReplaceAll(m[1], ",", "")
+		minutes, meridiem := m[2], strings.ReplaceAll(m[3], ".", "")
+		hour, err := strconv.Atoi(number)
+		if err != nil || (minutes == "" && meridiem == "") {
+			values[number] = true
+			continue
+		}
+		if meridiem == "pm" && hour < 12 {
+			hour += 12
+		}
+		if meridiem == "am" && hour == 12 {
+			hour = 0
+		}
+		value := strconv.Itoa(hour)
+		if minutes != "" && minutes != "00" {
+			value += ":" + minutes
+		}
+		values["t"+value] = true
+		if meridiem == "" && bothHalvesOfDay && hour < 12 {
+			// Evidence "9:00" may mean morning or evening.
+			values["t"+strconv.Itoa(hour+12)] = true
+		}
+	}
+	return values
 }
