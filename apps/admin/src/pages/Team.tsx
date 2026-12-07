@@ -89,6 +89,9 @@ export function TeamPage() {
 
   useEffect(() => {
     void load();
+    const refresh = () => { void load(); };
+    window.addEventListener("zidi:applied", refresh);
+    return () => window.removeEventListener("zidi:applied", refresh);
   }, []);
 
   useEffect(() => {

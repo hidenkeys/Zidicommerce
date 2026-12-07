@@ -183,10 +183,17 @@ export function KnowledgePage() {
     }
   }
 
+  const [zidiRefresh, setZidiRefresh] = useState(0);
+  useEffect(() => {
+    const refresh = () => setZidiRefresh((value) => value + 1);
+    window.addEventListener("zidi:applied", refresh);
+    return () => window.removeEventListener("zidi:applied", refresh);
+  }, []);
+
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters.kind, filters.category, filters.status, documentFilters.status, documentFilters.source_type]);
+  }, [filters.kind, filters.category, filters.status, documentFilters.status, documentFilters.source_type, zidiRefresh]);
 
   async function loadDocumentSource(id: string) {
     const response = await apiGet<DocumentSource>(`/document-sources/${id}`);
