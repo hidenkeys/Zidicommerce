@@ -329,7 +329,10 @@ func (s *Service) approveDocumentChunkTx(ctx context.Context, tx *gorm.DB, actor
 		if err := auditTx(tx, actor.OrganizationID, actor.ID, "merchant_document_chunk", chunk.ID, "document_chunk_approved", jsonValue(map[string]any{"knowledge_entry_id": entry.ID.String()})); err != nil {
 			return err
 		}
-		return auditTx(tx, actor.OrganizationID, actor.ID, "merchant_knowledge_entry", entry.ID, knowledgeAction, documentKnowledgeAuditMetadata(entry, source, chunk))
+		if err := auditTx(tx, actor.OrganizationID, actor.ID, "merchant_knowledge_entry", entry.ID, knowledgeAction, documentKnowledgeAuditMetadata(entry, source, chunk)); err != nil {
+			return err
+		}
+		return markDocumentSourceActiveWhenReviewedTx(tx, actor.OrganizationID, source, now)
 	}()
 	if err != nil {
 		return DocumentChunk{}, err
@@ -828,4 +831,23 @@ func firstNonEmptyString(values ...string) string {
 		}
 	}
 	return ""
+}
+
+// markDocumentSourceActiveWhenReviewedTx moves a source out of review once
+// every chunk has been approved or archived.
+func markDocumentSourceActiveWhenReviewedTx(tx *gorm.DB, organizationID uuid.UUID, source DocumentSource, now time.Time) error {
+	if source.Status != DocumentStatusReviewRequired && source.Status != DocumentStatusExtracted && source.Status != DocumentStatusDraft {
+		return nil
+	}
+	var pending int64
+	if err := tx.Model(&DocumentChunk{}).
+		Where("organization_id = ? AND document_source_id = ? AND status NOT IN ?", organizationID, source.ID, []string{DocumentChunkStatusApproved, DocumentChunkStatusArchived}).
+		Count(&pending).Error; err != nil {
+		return err
+	}
+	if pending > 0 {
+		return nil
+	}
+	return tx.Model(&DocumentSource{}).Where("organization_id = ? AND id = ?", organizationID, source.ID).
+		Updates(map[string]any{"status": DocumentStatusActive, "updated_at": now}).Error
 }

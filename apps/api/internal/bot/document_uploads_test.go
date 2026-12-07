@@ -58,7 +58,7 @@ func TestDocumentUploadsAndAutoApproval(t *testing.T) {
 		t.Fatalf("sources: %d", len(sources))
 	}
 	for _, source := range sources {
-		if source.SourceType != DocumentSourceUpload || source.OriginalFilename == "" || source.RawText == "" || source.ActiveLinkedKnowledgeCount != len(source.Chunks) {
+		if source.SourceType != DocumentSourceUpload || source.OriginalFilename == "" || source.RawText == "" || source.ActiveLinkedKnowledgeCount != len(source.Chunks) || source.Status != DocumentStatusActive {
 			t.Fatalf("unexpected source %+v", source)
 		}
 		for _, chunk := range source.Chunks {
