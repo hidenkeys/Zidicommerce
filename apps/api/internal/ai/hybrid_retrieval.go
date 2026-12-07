@@ -64,9 +64,8 @@ func (r hybridKnowledgeRetriever) vectorScores(ctx context.Context, organization
 	if maxResults <= 0 {
 		maxResults = 5
 	}
-	if r.db.Dialector.Name() == "postgres" {
-		return r.postgresVectorScores(ctx, organizationID, queryVector, maxResults)
-	}
+	// The deployed column may be TEXT or pgvector. Both scan into the
+	// text-compatible representation used by this tenant-scoped comparator.
 	return r.localVectorScores(ctx, organizationID, queryVector, maxResults)
 }
 
@@ -75,29 +74,11 @@ type vectorKnowledgeRow struct {
 	VectorScore float64 `gorm:"column:vector_score"`
 }
 
-func (r hybridKnowledgeRetriever) postgresVectorScores(ctx context.Context, organizationID uuid.UUID, queryVector []float32, maxResults int) (map[uuid.UUID]vectorKnowledgeMatch, []KnowledgeMatchDebug, error) {
-	literal := embeddingVectorLiteral(queryVector)
-	var rows []vectorKnowledgeRow
-	err := r.db.WithContext(ctx).Raw(`
-		SELECT *, 1 - (embedding <=> ?::vector) AS vector_score
-		FROM merchant_knowledge_entries
-		WHERE organization_id = ?
-		  AND status = ?
-		  AND embedding_status = ?
-		  AND embedding IS NOT NULL
-		ORDER BY embedding <=> ?::vector
-		LIMIT ?
-	`, literal, organizationID, core.StatusActive, bot.KnowledgeEmbeddingStatusReady, literal, maxResults).Scan(&rows).Error
-	if err != nil {
-		return nil, nil, err
-	}
-	return vectorRowsToScores(rows, r.options.VectorSearchThreshold), vectorDebugRows(rows, r.options.VectorSearchThreshold), nil
-}
-
 func (r hybridKnowledgeRetriever) localVectorScores(ctx context.Context, organizationID uuid.UUID, queryVector []float32, maxResults int) (map[uuid.UUID]vectorKnowledgeMatch, []KnowledgeMatchDebug, error) {
 	var entries []bot.KnowledgeEntry
 	if err := r.db.WithContext(ctx).
 		Where("organization_id = ? AND status = ? AND embedding_status = ? AND embedding IS NOT NULL", organizationID, core.StatusActive, bot.KnowledgeEmbeddingStatusReady).
+		Where("embedding_model = ?", firstNonEmpty(r.options.Model, r.provider.Model())).
 		Find(&entries).Error; err != nil {
 		return nil, nil, err
 	}

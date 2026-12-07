@@ -75,6 +75,11 @@ func validatePrices(answer string, grounding GroundingContext, result Validation
 	for _, order := range grounding.Orders {
 		allowed[normalizeMoneyText(formatGroundedMoney(order.TotalMinor, order.Currency))] = struct{}{}
 	}
+	for _, entry := range grounding.Knowledge {
+		for _, price := range regexp.MustCompile(`(?i)(?:ngn|₦)\s*([0-9][0-9,\.]*)`).FindAllString(entry.Answer, -1) {
+			allowed[normalizeMoneyText(price)] = struct{}{}
+		}
+	}
 	pricePattern := regexp.MustCompile(`(?i)(?:ngn|₦)\s*([0-9][0-9,\.]*)`)
 	for _, match := range pricePattern.FindAllString(answer, -1) {
 		normalized := normalizeMoneyText(match)
@@ -194,6 +199,9 @@ func validateGroundedFAQs(answer string, grounding GroundingContext, result Vali
 	if !groundedFAQsAnswerRequest(grounding) {
 		return result
 	}
+	if len(grounding.Knowledge) > 0 {
+		return validateKnowledgeAnswer(answer, grounding, result)
+	}
 	normalized := normalizeAnswerFactText(answer)
 	for _, faq := range grounding.FAQs {
 		if !faqAnswerCovered(normalized, faq.Answer) {
@@ -275,7 +283,14 @@ func canAnswerDeterministically(grounding GroundingContext) bool {
 		return true
 	}
 	if grounding.Requested.NeedsFAQ && len(grounding.FAQs) > 0 {
-		return true
+		if len(grounding.FAQs) != 1 {
+			return false
+		}
+		if len(grounding.Knowledge) > 0 {
+			entry := grounding.Knowledge[0]
+			return len(grounding.Knowledge) == 1 && strings.TrimSpace(entry.Question) != "" && len(entry.Answer) <= 240 && !strings.Contains(entry.MatchedOn, "possibly_relevant")
+		}
+		return len(grounding.FAQs[0].Answer) <= 240
 	}
 	if grounding.Requested.PriceConstraint == "cheapest" || grounding.Requested.PriceConstraint == "cheaper" {
 		return len(grounding.Products) > 0
@@ -563,7 +578,22 @@ func deterministicFallback(grounding GroundingContext) string {
 		return strings.Join(lines, "\n")
 	}
 	if grounding.Requested.NeedsFAQ && len(grounding.FAQs) > 0 {
-		return strings.Join(uniqueFAQAnswers(grounding.FAQs), "\n")
+		best := grounding.FAQs[0]
+		for _, faq := range grounding.FAQs[1:] {
+			if faq.Score > best.Score {
+				best = faq
+			}
+		}
+		if strings.Contains(best.MatchedOn, "possibly_relevant") {
+			return "I do not have that information from this merchant yet."
+		}
+		for _, entry := range grounding.Knowledge {
+			if entry.Score >= best.Score {
+				best = faqFromKnowledgeEntry(entry)
+				break
+			}
+		}
+		return best.Answer
 	}
 	for _, unknown := range grounding.Unknowns {
 		if unknown.Kind == "product" || (grounding.Requested.NeedsFAQ && len(grounding.FAQs) == 0 && len(grounding.Stores) == 0) {
@@ -733,4 +763,54 @@ func cheapestGroundedVariant(products []GroundedProduct) (GroundedProduct, Groun
 		}
 	}
 	return bestProduct, bestVariant, found
+}
+
+// Knowledge answers may summarize relevant passages instead of repeating every
+// retrieved passage. Numeric facts must be present in the supplied evidence.
+func validateKnowledgeAnswer(answer string, g GroundingContext, result ValidationResult) ValidationResult {
+	if meansGroundedUnknownAnswer(answer) {
+		return result
+	}
+	evidence := ""
+	for _, entry := range g.Knowledge {
+		evidence += " " + entry.Answer
+	}
+	normalized := normalizeAnswerFactText(answer)
+	source := normalizeAnswerFactText(evidence)
+	for _, n := range numbersInText(normalizeAIText(answer)) {
+		found := false
+		for _, known := range numbersInText(normalizeAIText(evidence + " " + g.Requested.RawText)) {
+			if n == known {
+				found = true
+			}
+		}
+		if !found {
+			return result.add("unsupported_knowledge_fact")
+		}
+	}
+	// Reject obvious reversals of explicit merchant conditions.
+	for _, pair := range [][2]string{{"unopened", "opened"}, {"unused", "used"}, {"non refundable", "refundable"}} {
+		if strings.Contains(source, pair[0]) && containsWord(normalized, pair[1]) && !strings.Contains(normalized, pair[0]) {
+			return result.add("contradictory_knowledge_condition")
+		}
+	}
+	// A weekly Monday-to-Saturday schedule supports the excluded Sunday.
+	if strings.Contains(source, "monday to saturday") && strings.Contains(normalized, "sunday") && strings.Contains(normalized, "closed") && scoreKnowledgeContent(knowledgeContentQuery(normalized), evidence+" closed on sunday") >= 0.6 {
+		return result
+	}
+	for _, entry := range g.Knowledge {
+		if faqAnswerCovered(normalized, entry.Answer) && scoreKnowledgeContent(knowledgeContentQuery(normalized), evidence+" "+g.Requested.RawText) >= 0.6 {
+			return result
+		}
+	}
+	return result.add("unsupported_knowledge_answer")
+}
+
+func containsWord(text, word string) bool {
+	for _, token := range strings.Fields(text) {
+		if token == word {
+			return true
+		}
+	}
+	return false
 }

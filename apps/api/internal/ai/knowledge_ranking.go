@@ -85,6 +85,14 @@ func rankStructuredKnowledgeWithVector(req KnowledgeRequest, queryParts []string
 			continue
 		}
 
+		selectionThreshold := knowledgeSelectThreshold
+		selectionLimit := maxResults
+		if len(candidates) > 0 && candidates[0].score < knowledgeSelectThreshold && candidates[0].knowledge != nil && strings.TrimSpace(candidates[0].question) == "" && len(parseFAQKeywords(candidates[0].knowledge.Keywords)) == 0 {
+			selectionThreshold = 0.2
+			if selectionLimit > 3 {
+				selectionLimit = 3
+			}
+		}
 		bestScore := 0.0
 		selectedForPart := 0
 		for i := range candidates {
@@ -92,15 +100,18 @@ func rankStructuredKnowledgeWithVector(req KnowledgeRequest, queryParts []string
 			if candidate.score > bestScore {
 				bestScore = candidate.score
 			}
-			if candidate.score < knowledgeSelectThreshold {
+			if candidate.score < selectionThreshold {
 				if candidate.skippedReason == "" {
 					candidate.skippedReason = "below_threshold"
 				}
 				continue
 			}
-			if selectedForPart >= maxResults {
+			if selectedForPart >= selectionLimit {
 				candidate.skippedReason = "outside_top_results"
 				continue
+			}
+			if selectionThreshold < knowledgeSelectThreshold {
+				candidate.matchedFields = append(candidate.matchedFields, "possibly_relevant")
 			}
 			selectedForPart++
 			if candidate.knowledge != nil {
@@ -122,7 +133,7 @@ func rankStructuredKnowledgeWithVector(req KnowledgeRequest, queryParts []string
 			}
 		}
 		addKnowledgeDebug(debugByKey, candidates, maxResults)
-		if bestScore < knowledgeSelectThreshold {
+		if bestScore < selectionThreshold {
 			kind := route.unknownKind
 			if kind == "" {
 				kind = "policy"
@@ -208,7 +219,11 @@ func scoreStructuredEntry(query string, route knowledgeRoute, entry bot.Knowledg
 	keywords := parseFAQKeywords(entry.Keywords)
 	keywordText := normalizeAIText(strings.Join(keywords, " "))
 	inferred := firstNonEmpty(category, classifyFAQCategory(entry.Kind+" "+entry.Category+" "+entry.Title+" "+entry.Question+" "+strings.Join(keywords, " ")))
-	score, fields := scoreKnowledgeText(query, route, title, question, answer, kind, category, keywords)
+	scoringQuery := query
+	if question == "" && len(keywords) == 0 {
+		scoringQuery = knowledgeContentQuery(query)
+	}
+	score, fields := scoreKnowledgeText(scoringQuery, route, title, question, answer, kind, firstNonEmpty(category, inferred), keywords)
 	joined := strings.Join([]string{title, question, answer, kind, category, keywordText}, " ")
 	blockedBySPF := strings.Contains(query, "spf") && !strings.Contains(joined, "spf")
 	if blockedBySPF {
@@ -238,6 +253,13 @@ func scoreLegacyFAQEntry(query string, route knowledgeRoute, faq bot.FAQ) knowle
 }
 
 func scoreKnowledgeText(query string, route knowledgeRoute, title, question, answer, kind, category string, keywords []string) (float64, []string) {
+	if strings.TrimSpace(query) == "" {
+		return 0, nil
+	}
+	scoreField := scoreText
+	if question == "" && len(keywords) == 0 {
+		scoreField = scoreKnowledgeContent
+	}
 	fields := []string{}
 	bestField := 0.0
 	addField := func(field string, score float64) {
@@ -263,10 +285,10 @@ func scoreKnowledgeText(query string, route knowledgeRoute, title, question, ans
 	if title != "" && (strings.Contains(title, query) || strings.Contains(query, title)) {
 		addField("title_phrase", 0.86)
 	}
-	if score := scoreText(query, question) * 0.88; score > 0 {
+	if score := scoreField(query, question) * 0.88; score > 0 {
 		addField("question_terms", score)
 	}
-	if score := scoreText(query, title) * 0.82; score > 0 {
+	if score := scoreField(query, title) * 0.82; score > 0 {
 		addField("title_terms", score)
 	}
 	for _, keyword := range keywords {
@@ -274,15 +296,20 @@ func scoreKnowledgeText(query string, route knowledgeRoute, title, question, ans
 		if keyword == "" {
 			continue
 		}
-		score := scoreText(query, keyword) * 0.86
+		score := scoreField(query, keyword) * 0.86
 		if strings.Contains(query, keyword) || strings.Contains(keyword, query) {
 			score = 0.93
 		}
 		addField("keyword", score)
 	}
-	if score := scoreText(query, answer) * 0.38; score > 0 {
+	answerWeight := 0.38
+	if question == "" && len(keywords) == 0 {
+		answerWeight = 0.8
+	}
+	if score := scoreField(query, answer) * answerWeight; score > 0 {
 		addField("answer_terms", score)
 	}
+	lexicalScore := bestField
 	routeBoost := 0.0
 	if route.category != "" {
 		if _, ok := route.preferredKinds[kind]; ok {
@@ -301,7 +328,13 @@ func scoreKnowledgeText(query string, route knowledgeRoute, title, question, ans
 	if bestField == 0 && routeBoost == 0 {
 		return 0, nil
 	}
+	if lexicalScore == 0 && question == "" && len(keywords) == 0 {
+		return 0, nil
+	}
 	score := bestField + routeBoost
+	if question == "" && len(keywords) == 0 {
+		score = lexicalScore + routeBoost
+	}
 	if route.category != "" && !routeMatchesCandidate(route, kind, category) && !hasStrongField(fields) {
 		score = minFloat(score, knowledgeSelectThreshold-0.01)
 	}
@@ -463,7 +496,7 @@ func addKnowledgeDebug(debugByKey map[string]KnowledgeMatchDebug, candidates []k
 		if i >= limit && candidate.skippedReason != "conflict" {
 			break
 		}
-		selected := candidate.score >= knowledgeSelectThreshold && candidate.skippedReason == ""
+		selected := (candidate.score >= knowledgeSelectThreshold || containsString(candidate.matchedFields, "possibly_relevant")) && candidate.skippedReason == ""
 		reason := candidate.skippedReason
 		if !selected && reason == "" {
 			reason = "below_threshold"
@@ -497,4 +530,40 @@ func containsString(values []string, needle string) bool {
 		}
 	}
 	return false
+}
+
+func knowledgeContentQuery(query string) string {
+	words := []string{}
+	for _, word := range strings.Fields(query) {
+		switch word {
+		case "do", "does", "you", "your", "we", "our", "i", "a", "an", "the", "is", "are", "on", "at", "to", "for", "of", "what", "how", "much", "can", "have", "need", "please", "policy":
+			continue
+		}
+		words = append(words, word)
+	}
+	return strings.Join(words, " ")
+}
+
+func scoreKnowledgeContent(query, text string) float64 {
+	queryTokens := tokenSetAI(knowledgeContentQuery(query))
+	textTokens := tokenSetAI(knowledgeContentQuery(text))
+	if len(queryTokens) == 0 {
+		return 0
+	}
+	hits := 0
+	for token := range queryTokens {
+		if _, ok := textTokens[token]; ok {
+			hits++
+			continue
+		}
+		if len(token) >= 4 {
+			for other := range textTokens {
+				if len(other) >= 4 && (strings.HasPrefix(token, other) || strings.HasPrefix(other, token)) {
+					hits++
+					break
+				}
+			}
+		}
+	}
+	return float64(hits) / float64(len(queryTokens))
 }

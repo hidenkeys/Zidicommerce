@@ -211,7 +211,14 @@ func (g GroundingContext) PromptContext() string {
 		}
 		b.WriteString(".\n")
 	}
+	knowledgeIDs := map[uuid.UUID]bool{}
+	for _, entry := range g.Knowledge {
+		knowledgeIDs[entry.ID] = true
+	}
 	for _, faq := range g.FAQs {
+		if knowledgeIDs[faq.ID] {
+			continue
+		}
 		fmt.Fprintf(&b, "- Policy/FAQ: %s => %s\n", faq.Question, faq.Answer)
 	}
 	for _, entry := range g.Knowledge {
@@ -219,7 +226,11 @@ func (g GroundingContext) PromptContext() string {
 		if entry.Question != "" {
 			prompt = entry.Question
 		}
-		fmt.Fprintf(&b, "- Merchant knowledge [%s/%s]: %s => %s\n", entry.Kind, entry.Category, prompt, entry.Answer)
+		label := "Merchant knowledge"
+		if strings.Contains(entry.MatchedOn, "possibly_relevant") {
+			label = "Possibly relevant merchant knowledge (use only if it answers the question; otherwise say you do not know)"
+		}
+		fmt.Fprintf(&b, "- %s [%s/%s]: %s => %s\n", label, entry.Kind, entry.Category, prompt, entry.Answer)
 	}
 	for _, order := range g.Orders {
 		fmt.Fprintf(&b, "- Customer order: %s, status: %s, total: %s\n", order.OrderNumber, order.Status, formatGroundedMoney(order.TotalMinor, order.Currency))

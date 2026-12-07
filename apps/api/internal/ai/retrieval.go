@@ -239,6 +239,31 @@ func (r retrievalEngine) BuildGrounding(ctx context.Context, session runtime.Con
 			grounding.Intent = plan.Intent
 		}
 	}
+	// Sparse merchant knowledge can answer natural questions that the commerce
+	// vocabulary classifies as product searches (for example dietary options).
+	// Keep explicit stock, price, store and order requests on their existing path.
+	var prefetchedKnowledge *KnowledgeResult
+	normalizedKnowledgeQuery := normalizeAIText(text)
+	explicitCommerce := false
+	for _, word := range []string{"price", "cost", "stock", "available", "branch", "store", "location", "order status"} {
+		if strings.Contains(normalizedKnowledgeQuery, word) {
+			explicitCommerce = true
+		}
+	}
+	if !plan.Orders && !explicitCommerce {
+		result, lookupErr := r.knowledge.Retrieve(ctx, KnowledgeRequest{OrganizationID: session.OrganizationID, Query: text, MaxResults: 5})
+		if lookupErr != nil {
+			return GroundingContext{}, nil, lookupErr
+		}
+		prefetchedKnowledge = &result
+		for _, entry := range result.Entries {
+			if entry.Question == "" && entry.Score >= 0.2 && scoreKnowledgeContent(normalizedKnowledgeQuery, entry.Title+" "+entry.Answer) >= 0.2 {
+				plan = retrievalPlan{Intent: IntentFAQ, FAQ: true}
+				grounding.Intent = IntentFAQ
+				break
+			}
+		}
+	}
 	actor := auth.CurrentUser{ID: uuid.Nil, OrganizationID: session.OrganizationID, Role: authz.MerchantAdmin}
 	var products []core.Product
 	var stores []core.Store
@@ -335,9 +360,14 @@ func (r retrievalEngine) BuildGrounding(ctx context.Context, session runtime.Con
 		}
 	}
 	if plan.FAQ {
-		result, err := r.knowledge.Retrieve(ctx, KnowledgeRequest{OrganizationID: session.OrganizationID, Query: text, MaxResults: 5})
-		if err != nil {
-			return GroundingContext{}, nil, err
+		var result KnowledgeResult
+		if prefetchedKnowledge != nil {
+			result = *prefetchedKnowledge
+		} else {
+			result, err = r.knowledge.Retrieve(ctx, KnowledgeRequest{OrganizationID: session.OrganizationID, Query: text, MaxResults: 5})
+			if err != nil {
+				return GroundingContext{}, nil, err
+			}
 		}
 		grounding.FAQs = result.Matches
 		grounding.Knowledge = result.Entries
@@ -464,7 +494,11 @@ func scoreKnowledgeFAQ(query string, faq bot.FAQ) (float64, string) {
 	}
 	best := scoreText(query, question)
 	matchedOn := "question"
-	if score := scoreText(query, answer) * 0.45; score > best {
+	answerWeight := 0.45
+	if question == "" && len(keywords) == 0 {
+		answerWeight = 0.8
+	}
+	if score := scoreText(query, answer) * answerWeight; score > best {
 		best = score
 		matchedOn = "answer"
 	}
@@ -520,7 +554,11 @@ func scoreKnowledgeEntry(query string, entry bot.KnowledgeEntry) (float64, strin
 		best = score
 		matchedOn = "title"
 	}
-	if score := scoreText(query, answer) * 0.45; score > best {
+	answerWeight := 0.45
+	if question == "" && len(keywords) == 0 {
+		answerWeight = 0.8
+	}
+	if score := scoreText(query, answer) * answerWeight; score > best {
 		best = score
 		matchedOn = "answer"
 	}

@@ -180,18 +180,22 @@ Feature flags:
 AI_EMBEDDINGS_ENABLED=false
 AI_VECTOR_SEARCH_ENABLED=false
 AI_EMBEDDING_PROVIDER=disabled
-AI_EMBEDDING_MODEL=text-embedding-3-small
+AI_EMBEDDING_MODEL=openai/text-embedding-3-small
 AI_EMBEDDING_DIMENSIONS=1536
 AI_VECTOR_SEARCH_THRESHOLD=0.72
 ```
 
-Supported local provider in this foundation:
+Supported providers:
 
 - `AI_EMBEDDING_PROVIDER=local_hash`: deterministic local hash embeddings for development and tests.
 
-Production external embedding providers are deliberately not wired yet. Normal tests use mocks and do not call live APIs.
+- `AI_EMBEDDING_PROVIDER=gateway` (alias `vercel_gateway`): OpenAI-compatible `POST {AI_GATEWAY_BASE_URL}/embeddings`, authenticated with `AI_GATEWAY_API_KEY`. Set both `AI_EMBEDDINGS_ENABLED=true` and `AI_VECTOR_SEARCH_ENABLED=true` to enable semantic retrieval. The base URL defaults to `https://ai-gateway.vercel.sh/v1`. Use a gateway model ID such as `openai/text-embedding-3-small` and dimensions supported by that model (normally 1536).
 
-The migration attempts to enable pgvector and promote `merchant_knowledge_entries.embedding` to `vector(1536)`. If pgvector is unavailable, the column remains text-compatible and vector search should stay disabled until the database supports the extension.
+Requests have a 4-second HTTP timeout, a 9-second overall deadline and at most two attempts (transport errors, HTTP 429 and 5xx only). Upstream bodies and credentials are never saved in embedding errors. Failed queries fall back to lexical retrieval; failed entry embeddings record failed status without affecting saves or replies. Tests use mocks, with no live API calls.
+
+At startup, up to 100 active entries without a ready embedding for the configured model are enqueued asynchronously in the existing job queue. Keys include entry ID, model and content hash; repeated starts do not duplicate work. Subsequent starts advance through remaining entries after workers process the previous batch. Failed completed backfill jobs are not automatically requeued under the same key; a content/model change creates a new key. Monitor `embedding_status`/`embedding_error` before considering a retry.
+
+The migration may promote the embedding column to `vector(1536)` when pgvector is installed; otherwise it remains TEXT. Retrieval parses stored vectors and compares cosine similarity in Go for both databases, scoped to the active organization and configured model. No extension is required. This scans that tenant’s ready embeddings, so large knowledge collections may need a future indexed vector search. Keep dimensions at 1536 when the column is `vector(1536)`.
 
 Embedding lifecycle:
 

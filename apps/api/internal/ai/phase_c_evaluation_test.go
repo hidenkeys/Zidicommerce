@@ -193,7 +193,16 @@ func TestPhaseCDeterministicEvaluationHarness(t *testing.T) {
 		TestEnvironment: phaseCTestEnv("deterministic fake provider"),
 	}
 	liveProvider := &staticRegressionProvider{}
-	results := runPhaseCProviderEvaluation(t, liveProvider, phaseCScenarios())
+	scenarios := phaseCScenarios()
+	for i := range scenarios {
+		if scenarios[i].ID == "faq-12" {
+			// This provider deliberately fails validation twice. The safe fallback
+			// now returns the best passage rather than concatenating every match.
+			scenarios[i].Steps[0].ExpectedFacts = []string{"24 to 48 hours"}
+			scenarios[i].Steps[0].Contains = []string{"24 to 48 hours"}
+		}
+	}
+	results := runPhaseCProviderEvaluation(t, liveProvider, scenarios)
 	report.Results = append(report.Results, results...)
 	report.Summaries = append(report.Summaries, summarizePhaseCResults(liveProvider, results))
 	artifactPath := phaseCArtifactPath("deterministic", liveProvider.Name(), runID, ".json")

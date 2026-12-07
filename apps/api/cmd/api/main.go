@@ -187,6 +187,8 @@ func main() {
 	var embeddingProvider ai.EmbeddingProvider
 	embeddingsEnabled := cfg.AI.EmbeddingsEnabled
 	switch strings.ToLower(strings.TrimSpace(cfg.AI.EmbeddingProvider)) {
+	case "gateway", "vercel_gateway":
+		embeddingProvider = ai.NewGatewayEmbeddingProvider(cfg.AI.GatewayBaseURL, cfg.AI.GatewayAPIKey, cfg.AI.EmbeddingModel, cfg.AI.EmbeddingDimensions)
 	case "local_hash":
 		embeddingProvider = ai.NewHashEmbeddingProvider(cfg.AI.EmbeddingModel, cfg.AI.EmbeddingDimensions)
 	default:
@@ -218,6 +220,11 @@ func main() {
 	jobService.Register(jobs.JobTypeServiceDispatchTimeout, fieldService.ProcessDispatchTimeout)
 	if embeddingsEnabled {
 		jobService.Register(jobs.JobTypeKnowledgeEmbedding, aiService.ProcessKnowledgeEmbeddingJob)
+		go func() {
+			if _, err := aiService.EnqueueKnowledgeEmbeddingBackfill(ctx, jobService, 100); err != nil {
+				log.Warn("knowledge embedding backfill enqueue failed")
+			}
+		}()
 	}
 	jobService.Start(ctx, 2*time.Second, 25)
 

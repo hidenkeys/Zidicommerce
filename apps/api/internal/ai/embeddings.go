@@ -265,3 +265,26 @@ func embeddingDebug(reason string) KnowledgeMatchDebug {
 func embeddingMatchField(score float64) string {
 	return fmt.Sprintf("vector:%.3f", score)
 }
+
+// EnqueueKnowledgeEmbeddingBackfill schedules a bounded, idempotent batch. Model
+// and content hash form the key so changing models can safely rebuild vectors.
+func (s *Service) EnqueueKnowledgeEmbeddingBackfill(ctx context.Context, queue *jobs.Service, limit int) (int, error) {
+	if !s.embeddingOptions.Enabled || s.embeddingProvider == nil {
+		return 0, nil
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 100
+	}
+	model := firstNonEmpty(s.embeddingOptions.Model, s.embeddingProvider.Model())
+	var entries []bot.KnowledgeEntry
+	if err := s.db.WithContext(ctx).Where("status = ? AND (embedding_status <> ? OR embedding IS NULL OR embedding_model <> ?)", "active", bot.KnowledgeEmbeddingStatusReady, model).Order("updated_at ASC").Limit(limit).Find(&entries).Error; err != nil {
+		return 0, err
+	}
+	for i, entry := range entries {
+		_, err := queue.Enqueue(ctx, jobs.EnqueueInput{OrganizationID: &entry.OrganizationID, JobType: jobs.JobTypeKnowledgeEmbedding, Payload: knowledgeEmbeddingJobPayload{KnowledgeEntryID: entry.ID.String()}, IdempotencyKey: "knowledge-backfill:" + entry.ID.String() + ":" + model + ":" + bot.KnowledgeEmbeddingHash(entry)})
+		if err != nil {
+			return i, err
+		}
+	}
+	return len(entries), nil
+}

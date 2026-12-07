@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/bot"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/commerce/core"
+	"github.com/hidenkeys/zidicommerce/apps/api/internal/jobs"
 )
 
 type mockEmbeddingProvider struct {
@@ -202,7 +203,7 @@ func setKnowledgeEmbeddingForD4(t *testing.T, f aiRegressionFixture, orgID uuid.
 		Updates(map[string]any{
 			"embedding":        serialized,
 			"embedding_status": bot.KnowledgeEmbeddingStatusReady,
-			"embedding_model":  "mock",
+			"embedding_model":  "mock-embedding",
 		}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -215,4 +216,26 @@ func debugContainsTitleForD4(debug []KnowledgeMatchDebug, title string) bool {
 		}
 	}
 	return false
+}
+
+func TestKnowledgeEmbeddingBackfillBoundedAndIdempotent(t *testing.T) {
+	f := newAIRegressionFixture(t, &staticRegressionProvider{})
+	if err := f.db.AutoMigrate(&jobs.Job{}); err != nil {
+		t.Fatal(err)
+	}
+	f.service.ConfigureEmbeddings(&mockEmbeddingProvider{vector: []float32{1, 0, 0}}, EmbeddingOptions{Enabled: true, Dimensions: 3})
+	queue := jobs.NewService(f.db, nil)
+	for i := 0; i < 3; i++ {
+		seedMerchantKnowledgeWithStatus(t, f, f.orgA, bot.KnowledgeKindBusinessInfo, "", "Hours", "", "Open weekdays", nil, "active")
+	}
+	for i := 0; i < 2; i++ {
+		count, err := f.service.EnqueueKnowledgeEmbeddingBackfill(context.Background(), queue, 2)
+		if err != nil || count != 2 {
+			t.Fatalf("count=%d err=%v", count, err)
+		}
+	}
+	var count int64
+	if err := f.db.Model(&jobs.Job{}).Where("job_type = ?", jobs.JobTypeKnowledgeEmbedding).Count(&count).Error; err != nil || count != 2 {
+		t.Fatalf("count=%d err=%v", count, err)
+	}
 }
