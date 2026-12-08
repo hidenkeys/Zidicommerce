@@ -3,9 +3,11 @@ package bot
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"github.com/google/uuid"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/auth"
 	"github.com/hidenkeys/zidicommerce/apps/api/internal/authz"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -190,5 +192,139 @@ func TestJourneyRejectsUnknownStepType(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("missing typed validator error: %+v", result.Issues)
+	}
+}
+
+// This synthetic fixture covers each native selection shape without tenant data.
+func polishedFlowFixture() JourneyDefinition {
+	return JourneyDefinition{Name: "Synthetic request", Purpose: "request", Category: "custom", TTLMinutes: 60, Trigger: "request", Mode: "whatsapp_flow", Start: "name", Steps: []JourneyStep{
+		{Key: "name", Kind: "question", Title: "Your name", Text: "What name should we use?", AnswerType: "text", Required: true, Next: "delivery"},
+		{Key: "delivery", Kind: "question", Title: "Delivery", Text: "How would you like to receive it?", AnswerType: "single_choice", Options: []JourneyOption{{ID: "pickup", Label: "Collect", Value: "pickup"}, {ID: "delivery", Label: "Delivery", Value: "delivery"}}, Next: "catalogue"},
+		{Key: "catalogue", Kind: "question", Title: "Choose an item", Text: "Choose an item from our catalogue.", Source: "variants", Next: "confirm", Failure: "end"},
+		{Key: "confirm", Kind: "question", Title: "Confirmation", Text: "Shall we send your request?", AnswerType: "yes_no", Next: "end"},
+		{Key: "end", Kind: "end", Title: "Received", Text: "Your request has been received."},
+	}}
+}
+
+func TestJourneyFlowPolishedLayout(t *testing.T) {
+	d := polishedFlowFixture()
+	c := CompileJourneyFlow(d)
+	if len(c.Errors) > 0 {
+		t.Fatalf("synthetic fixture invalid: %+v", c.Errors)
+	}
+	screens := c.JSON["screens"].([]map[string]any)
+	for i, screen := range screens {
+		children := screen["layout"].(map[string]any)["children"].([]map[string]any)
+		if screen["id"] == "FINISH" {
+			if len(children) != 4 || children[0]["type"] != "TextHeading" || children[2]["type"] != "TextCaption" || children[3]["label"] != "Done" {
+				t.Fatalf("confirmation layout: %+v", children)
+			}
+			if children[3]["on-click-action"].(map[string]any)["name"] != "complete" {
+				t.Fatal("completion action changed")
+			}
+			continue
+		}
+		children = children[0]["children"].([]map[string]any)
+		if children[0]["type"] != "TextSubheading" || children[1]["markdown"] != true {
+			t.Fatal("missing prompt hierarchy")
+		}
+		if children[2]["visible"] != "${data.has_error}" || children[2]["font-weight"] != "bold" {
+			t.Fatal("error must be conditionally visible and bold")
+		}
+		expected := []string{"TextInput", "RadioButtonsGroup", "Dropdown", "RadioButtonsGroup"}[i]
+		if children[3]["type"] != expected {
+			t.Fatalf("picker %d: %+v", i, children[3])
+		}
+		footer := children[len(children)-1]
+		label := "Next"
+		if i == 3 {
+			label = "Submit"
+		}
+		if footer["label"] != label {
+			t.Fatalf("footer: %+v", footer)
+		}
+		payload := footer["on-click-action"].(map[string]any)["payload"].(map[string]any)
+		if len(payload) != 2 || payload["answer"] != "${form.answer}" || payload["turn"] != "${data.turn}" {
+			t.Fatal("exchange payload changed")
+		}
+		if screen["refresh_on_back"] != true {
+			t.Fatal("back refresh changed")
+		}
+	}
+}
+
+func TestJourneyFlowEveryDataBindingDeclared(t *testing.T) {
+	definitions := []JourneyDefinition{polishedFlowFixture()}
+	for _, template := range JourneyTemplates() {
+		d, _ := JourneyTemplate(template["id"])
+		definitions = append(definitions, d)
+	}
+	binding := regexp.MustCompile(`\$\{data\.([A-Za-z_][A-Za-z0-9_]*)[^}]*\}`)
+	for _, d := range definitions {
+		compiled := CompileJourneyFlow(d)
+		for _, screen := range compiled.JSON["screens"].([]map[string]any) {
+			data := screen["data"].(map[string]any)
+			raw, _ := json.Marshal(screen["layout"])
+			for _, match := range binding.FindAllStringSubmatch(string(raw), -1) {
+				declaration, ok := data[match[1]].(map[string]any)
+				if !ok || declaration["type"] == nil || declaration["__example__"] == nil {
+					t.Fatalf("%s/%s undeclared or incomplete %s", d.Name, screen["id"], match[1])
+				}
+				if match[1] == "has_error" && declaration["type"] != "boolean" {
+					t.Fatal("visible requires a boolean")
+				}
+			}
+		}
+	}
+}
+
+func TestJourneyFlowLongTextAndChoiceLimits(t *testing.T) {
+	d := polishedFlowFixture()
+	d.Steps[0].Text = strings.Repeat("Full question. ", 40)
+	d.Steps[0].Help = "A real hint"
+	d.Steps[1].Options = make([]JourneyOption, 7)
+	for i := range d.Steps[1].Options {
+		d.Steps[1].Options[i] = JourneyOption{ID: "option_" + fmt.Sprint(i), Label: fmt.Sprint(i), Value: fmt.Sprint(i)}
+	}
+	c := CompileJourneyFlow(d)
+	screens := c.JSON["screens"].([]map[string]any)
+	first := screens[0]["layout"].(map[string]any)["children"].([]map[string]any)[0]["children"].([]map[string]any)
+	if first[1]["text"] != "${data.prompt}" || first[3]["type"] != "TextCaption" {
+		t.Fatal("full prompt/help lost")
+	}
+	second := screens[1]["layout"].(map[string]any)["children"].([]map[string]any)[0]["children"].([]map[string]any)
+	if second[3]["type"] != "Dropdown" {
+		t.Fatal("long static list should use dropdown")
+	}
+	d.Steps[0].Text = strings.Repeat("x", 4097)
+	d.Steps[0].Help = strings.Repeat("x", 410)
+	c = CompileJourneyFlow(d)
+	messages := jsonValue(c.Errors)
+	if !strings.Contains(messages, "4096") || !strings.Contains(messages, "409 characters") {
+		t.Fatal("native text limits not validated")
+	}
+}
+
+func TestJourneyFlowScreenBudgetIncludesConfirmation(t *testing.T) {
+	d := polishedFlowFixture()
+	d.Steps = nil
+	for i := 0; i < 29; i++ {
+		key := fmt.Sprintf("question_%d", i)
+		next := fmt.Sprintf("question_%d", i+1)
+		if i == 28 {
+			next = "end"
+		}
+		d.Steps = append(d.Steps, JourneyStep{Key: key, Kind: "question", Title: "Question", Text: "A synthetic question", Next: next})
+	}
+	d.Start = "question_0"
+	d.Steps = append(d.Steps, JourneyStep{Key: "end", Kind: "end", Title: "Received", Text: "Request received"})
+	c := CompileJourneyFlow(d)
+	if len(c.Errors) != 0 || len(c.JSON["screens"].([]map[string]any)) != 30 {
+		t.Fatalf("30-screen budget: %+v", c.Errors)
+	}
+	d.Steps = append(d.Steps, JourneyStep{Key: "extra", Kind: "question", Title: "Extra", Text: "Another synthetic question", Next: "end"})
+	c = CompileJourneyFlow(d)
+	if !strings.Contains(jsonValue(c.Errors), "fewer than 30 customer screens") {
+		t.Fatal("confirmation must count toward screen budget")
 	}
 }

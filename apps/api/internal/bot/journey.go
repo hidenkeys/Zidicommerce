@@ -38,10 +38,12 @@ type JourneyDefinition struct {
 }
 
 type JourneyOption struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
-	Value string `json:"value"`
-	Next  string `json:"next,omitempty"`
+	Description string `json:"description,omitempty"`
+	FlowTitle   string `json:"flow_title,omitempty"`
+	ID          string `json:"id"`
+	Label       string `json:"label"`
+	Value       string `json:"value"`
+	Next        string `json:"next,omitempty"`
 }
 
 type JourneyPosition struct {
@@ -444,7 +446,7 @@ func validateJourneyInput(d JourneyDefinition) error {
 		}
 		ids := map[string]bool{}
 		for _, o := range j.Options {
-			if !journeyKey.MatchString(o.ID) || ids[o.ID] || strings.TrimSpace(o.Label) == "" || len(o.Label) > 72 || len(o.Value) > 120 || journeyMarkup.MatchString(o.Label+o.Value) {
+			if !journeyKey.MatchString(o.ID) || ids[o.ID] || strings.TrimSpace(o.Label) == "" || len(o.Label) > 72 || len(o.Value) > 120 || journeyMarkup.MatchString(o.Label+o.Value+o.Description+o.FlowTitle) || len([]rune(o.Description)) > 300 || len([]rune(o.FlowTitle)) > 30 {
 				return httperror.BadRequest("Options need unique identifiers and plain text labels")
 			}
 			ids[o.ID] = true

@@ -71,6 +71,7 @@ type JourneyPreviewResult struct {
 	Result      RuntimeResult    `json:"result"`
 	Cart        []map[string]any `json:"cart"`
 	FlowScreen  string           `json:"flow_screen"`
+	FlowData    map[string]any   `json:"flow_data"`
 	Variables   map[string]any   `json:"variables,omitempty"`
 	Controlled  bool             `json:"controlled_test"`
 }
@@ -199,7 +200,10 @@ func journeyPreviewResult(row JourneyPreviewSession, state ConversationSession, 
 			}
 		}
 	}
-	return JourneyPreviewResult{Variables: variables, SessionID: row.ID, CurrentStep: state.CurrentStepKey, Turn: journeyTurn(state), Result: result, Cart: mapSlice(parseJSONMap(state.Variables)["preview_cart"]), FlowScreen: screen}
+	var flowConfig bot.VersionConfiguration
+	_ = json.Unmarshal([]byte(row.Snapshot), &flowConfig)
+	flowData, _ := journeyFlowResponse(flowConfig, state, result, true)["data"].(map[string]any)
+	return JourneyPreviewResult{FlowData: flowData, Variables: variables, SessionID: row.ID, CurrentStep: state.CurrentStepKey, Turn: journeyTurn(state), Result: result, Cart: mapSlice(parseJSONMap(state.Variables)["preview_cart"]), FlowScreen: screen}
 }
 
 func (s *Service) executeJourney(ctx context.Context, config bot.VersionConfiguration, session *ConversationSession, input InboundMessage) (RuntimeResult, error) {
@@ -310,6 +314,10 @@ func (s *Service) executeJourney(ctx context.Context, config bot.VersionConfigur
 					session.CurrentStepKey = j.Failure
 					session.ExpectedInput = ""
 				} else {
+					result.Metadata["journey_validation_error"] = err.Error()
+					if j.RetryMessage != "" {
+						result.Metadata["journey_validation_error"] = err.Error() + "\n\n" + j.RetryMessage
+					}
 					result.Messages = append(result.Messages, journeyQuestionMessage(j, system))
 					return result, nil
 				}
@@ -418,7 +426,7 @@ func (s *Service) executeJourney(ctx context.Context, config bot.VersionConfigur
 			}
 			pending := []map[string]any{}
 			for _, option := range options {
-				pending = append(pending, map[string]any{"id": opaqueJourneyID(), "label": option.Label, "value": option.Value, "next": option.Next})
+				pending = append(pending, map[string]any{"id": opaqueJourneyID(), "label": option.Label, "value": option.Value, "next": option.Next, "description": option.Description, "flow_title": option.FlowTitle})
 			}
 			system["journey_options"] = pending
 			system["journey_turn"] = turn
@@ -711,7 +719,7 @@ func (s *Service) journeyOptions(ctx context.Context, j bot.JourneyStep, rctx Ru
 				continue
 			}
 			if _, err := s.commerce.CheckInventory(ctx, actor, storeID, v.ID, 1); err == nil {
-				add(v.ID.String(), v.Name+" - "+formatMinorCurrency(v.PriceMinor, v.Currency))
+				options = append(options, bot.JourneyOption{ID: v.ID.String(), Value: v.ID.String(), Label: v.Name + " - " + formatMinorCurrency(v.PriceMinor, v.Currency), FlowTitle: v.Name, Description: formatMinorCurrency(v.PriceMinor, v.Currency)})
 			}
 		}
 	case "fulfilment":

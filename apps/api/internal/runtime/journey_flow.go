@@ -2,6 +2,8 @@ package runtime
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -75,6 +77,10 @@ func (s *Service) ExchangeJourneyFlow(ctx context.Context, organizationID, conne
 	if err != nil {
 		return nil, err
 	}
+	polished, err := s.journeyFlowUsesPolishedSchema(ctx, config, session)
+	if err != nil {
+		return nil, err
+	}
 	result := RuntimeResult{}
 	if request.Action != "INIT" {
 		key := "flow:" + flowTokenHash(jsonValue(request))
@@ -126,7 +132,7 @@ func (s *Service) ExchangeJourneyFlow(ctx context.Context, organizationID, conne
 		if err := s.db.WithContext(ctx).Where("organization_id = ? AND id = ?", organizationID, session.ID).First(&session).Error; err != nil {
 			return nil, err
 		}
-		response := journeyFlowResponse(config, session, result)
+		response := journeyFlowResponse(config, session, result, polished)
 		if err := s.db.WithContext(ctx).Create(&JourneyExchangeReceipt{ID: uuid.New(), OrganizationID: organizationID, SessionID: flow.ID, EventKey: key, Result: jsonValue(response)}).Error; err != nil {
 			return nil, err
 		}
@@ -140,7 +146,7 @@ func (s *Service) ExchangeJourneyFlow(ctx context.Context, organizationID, conne
 		}
 		return response, nil
 	}
-	return journeyFlowResponse(config, session, result), nil
+	return journeyFlowResponse(config, session, result, polished), nil
 }
 
 func (s *Service) dispatchJourneyFlow(ctx context.Context, channel core.Channel, session ConversationSession, key string, result RuntimeResult) error {
@@ -163,9 +169,54 @@ func journeyFlowNeedsDispatch(result RuntimeResult) bool {
 	return false
 }
 
-func journeyFlowResponse(config bot.VersionConfiguration, session ConversationSession, result RuntimeResult) map[string]any {
+// The deployed hash identifies the actual published schema, including INIT and
+// BACK requests, which carry no custom payload. Unknown historical revisions
+// retain exactly their original response fields; do not assume clients ignore
+// undeclared fields in a typed screen data model. Meta documents typed data,
+// but does not guarantee that extra response fields are ignored. Future
+// compiler revisions must retain recognition of this published schema hash.
+func (s *Service) journeyFlowUsesPolishedSchema(ctx context.Context, config bot.VersionConfiguration, session ConversationSession) (bool, error) {
+	var deployment bot.JourneyFlowDeployment
+	err := s.db.WithContext(ctx).Where("organization_id = ? AND version_id = ? AND connection_id = ? AND status = ?", session.OrganizationID, session.BotVersionID, session.ChannelID, "published").First(&deployment).Error
+	if err == gorm.ErrRecordNotFound {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return journeyFlowHashMatches(config, deployment.CompiledHash), nil
+}
+
+func journeyFlowHashMatches(config bot.VersionConfiguration, deployedHash string) bool {
+	if deployedHash == "" {
+		return false
+	}
+	compiled := bot.CompileJourneyFlow(bot.JourneyFromConfiguration(config))
+	raw, err := json.Marshal(compiled.JSON)
+	if err != nil || len(compiled.Errors) > 0 {
+		return false
+	}
+	hash := sha256.Sum256(raw)
+	return hex.EncodeToString(hash[:]) == deployedHash
+}
+
+func journeyFlowResponse(config bot.VersionConfiguration, session ConversationSession, result RuntimeResult, polished bool) map[string]any {
 	if session.Status != SessionActive {
-		return map[string]any{"version": "3.0", "screen": "FINISH", "data": map[string]any{"prompt": defaultString(joinJourneyMessages(result.Messages), "Your request has been received. Check this chat for updates.")}}
+		summary := defaultString(joinJourneyMessages(result.Messages), "Your request has been received. Check this chat for updates.")
+		if polished {
+			bounded := flowSummaryLimit(summary, 4096)
+			// Preserve a genuine order reference even if it falls in the
+			// omitted middle of an unusually long result message.
+			variables := parseJSONMap(session.Variables)
+			for _, key := range []string{"order_number", "order_id"} {
+				reference := stringValue(variables[key])
+				if reference != "" && strings.Contains(summary, reference) && !strings.Contains(bounded, reference) {
+					bounded = flowSummaryLimit("Reference: "+reference+"\n\n"+bounded, 4096)
+				}
+			}
+			summary = bounded
+		}
+		return map[string]any{"version": "3.0", "screen": "FINISH", "data": map[string]any{"prompt": summary}}
 	}
 	var step bot.Step
 	for _, candidate := range config.Steps {
@@ -178,10 +229,63 @@ func journeyFlowResponse(config bot.VersionConfiguration, session ConversationSe
 	system := parseJSONMap(session.SystemContext)
 	options := []map[string]string{}
 	for _, option := range mapSlice(system["journey_options"]) {
-		options = append(options, map[string]string{"id": stringValue(option["id"]), "title": stringValue(option["label"])})
+		item := map[string]string{"id": stringValue(option["id"]), "title": stringValue(option["label"])}
+		if polished {
+			// No image is stored in journey_options. Keep URLs out of Meta's
+			// base64-only image field; only forward genuine descriptive data.
+			if description := stringValue(option["description"]); description != "" {
+				item["description"] = flowTextLimit(description, 300)
+			}
+			item["title"] = flowTextLimit(defaultString(stringValue(option["flow_title"]), item["title"]), 30)
+		}
+		options = append(options, item)
 	}
-	return map[string]any{"version": "3.0", "screen": bot.FlowScreenID(session.CurrentStepKey), "data": map[string]any{"prompt": defaultString(joinJourneyMessages(result.Messages), settings.Text), "error": "", "turn": journeyTurn(session), "options": options}}
+	data := map[string]any{"prompt": defaultString(joinJourneyMessages(result.Messages), settings.Text), "error": "", "turn": journeyTurn(session), "options": options}
+	if polished {
+		errorText := stringValue(result.Metadata["journey_validation_error"])
+		promptMessages := []OutboundMessage{}
+		for _, message := range result.Messages {
+			if message.Metadata["step"] == session.CurrentStepKey {
+				// Chat's numbered fallback options do not belong in a native
+				// picker; the complete question remains in its own text body.
+				message.Text = settings.Text
+				promptMessages = append(promptMessages, message)
+			} else if errorText == "" {
+				promptMessages = append(promptMessages, message)
+			}
+		}
+		prompt := defaultString(joinJourneyMessages(promptMessages), defaultString(settings.Text, defaultString(settings.Title, "Please enter your answer.")))
+		// Keep the full question if preceding action messages would exceed the
+		// TextBody limit, rather than truncate the customer question.
+		if len([]rune(prompt)) > 4096 {
+			prompt = defaultString(settings.Text, defaultString(settings.Title, "Please enter your answer."))
+		}
+		data["prompt"] = prompt
+		data["has_error"] = errorText != ""
+		data["error"] = flowSummaryLimit(defaultString(errorText, "Please check your answer."), 4096)
+	}
+	return map[string]any{"version": "3.0", "screen": bot.FlowScreenID(session.CurrentStepKey), "data": data}
 }
+
+// Confirmation is a bounded summary; full result messages are dispatched to chat.
+// Retain the beginning and end, where final order confirmations normally appear.
+func flowSummaryLimit(value string, limit int) string {
+	runes := []rune(value)
+	if len(runes) <= limit {
+		return value
+	}
+	tail := limit / 4
+	return string(runes[:limit-tail-1]) + "…" + string(runes[len(runes)-tail:])
+}
+
+func flowTextLimit(value string, limit int) string {
+	runes := []rune(value)
+	if len(runes) > limit {
+		return string(runes[:limit-1]) + "…"
+	}
+	return value
+}
+
 func joinJourneyMessages(messages []OutboundMessage) string {
 	out := []string{}
 	for _, message := range messages {

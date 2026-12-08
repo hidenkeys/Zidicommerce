@@ -3,7 +3,8 @@
  */
 export type WhatsAppOption = { id: string; label: string; description?: string };
 export type FlowComponent = { type: string; children?: FlowComponent[]; [key: string]: unknown };
-export type FlowScreen = { id: string; title: string; layout: { children: FlowComponent[] }; [key: string]: unknown };
+export type FlowDataField = { type: string; __example__?: unknown };
+export type FlowScreen = { data?: Record<string, FlowDataField>; id: string; title: string; layout: { children: FlowComponent[] }; [key: string]: unknown };
 export type FlowDocument = { screens: FlowScreen[] };
 export type WhatsAppPreviewMessage = {
   kind: "text" | "buttons" | "list" | "image" | "location_request" | "flow" | "notice" | "fallback";
