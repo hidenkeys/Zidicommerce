@@ -1291,3 +1291,256 @@ p {
 .page-hero + .section--tight {
   padding-top: 0;
 }
+
+/* ---------- Motion ----------
+   Everything below is gated on html.motion (set inline only when reduced motion is off),
+   so the page is fully visible with scripting off. Transform and opacity only. */
+:root {
+  --m-ease: cubic-bezier(.16, 1, .3, 1);
+  --m-rise: 22px;
+  --m-reveal: 820ms;
+}
+
+/* Header: lifts once the page scrolls. */
+.site-header {
+  transition: box-shadow var(--z-duration-base) ease, background-color var(--z-duration-base) ease;
+}
+
+.site-header.is-scrolled {
+  background: color-mix(in srgb, var(--z-canvas) 78%, transparent);
+  box-shadow: 0 10px 30px -18px var(--z-shadow-deep);
+}
+
+/* Buttons: the arrow leans toward its destination. */
+.btn .icon {
+  transition: transform var(--z-duration-base) var(--m-ease);
+}
+
+.btn:hover .icon {
+  transform: translateX(3px);
+}
+
+.btn--primary {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.btn--primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(105deg, transparent 30%, color-mix(in srgb, var(--z-surface) 38%, transparent) 50%, transparent 70%);
+  transform: translateX(-120%);
+  transition: transform 700ms var(--m-ease);
+}
+
+.btn--primary:hover::after {
+  transform: translateX(120%);
+}
+
+/* Cards: lift and settle. */
+.feature-card,
+.contact-card,
+.facts > div,
+.roles > div {
+  transition: border-color var(--z-motion) ease, transform 420ms var(--m-ease), box-shadow 420ms var(--m-ease);
+}
+
+.feature-card:hover,
+.contact-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 24px 40px -28px var(--z-shadow-deep);
+}
+
+.tile {
+  transition: transform 420ms var(--z-ease-spring);
+}
+
+.feature-card:hover .tile,
+.contact-card:hover .tile,
+.facts > div:hover .tile {
+  transform: translateY(-2px) rotate(-6deg) scale(1.06);
+}
+
+.steps li {
+  transition: transform 420ms var(--m-ease), border-color var(--z-motion) ease;
+}
+
+.steps li:hover {
+  transform: translateY(-4px);
+  border-color: color-mix(in srgb, var(--z-brand) 40%, var(--z-sidebar-line));
+}
+
+/* Hero mock: stage for the pointer tilt. */
+.mock-stage {
+  perspective: 1400px;
+}
+
+.mock {
+  transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transition: transform 600ms var(--m-ease);
+  will-change: transform;
+}
+
+/* The typing indicator only exists while the chat plays. */
+.bubble-swap {
+  display: grid;
+}
+
+.bubble-swap > .bubble {
+  grid-area: 1 / 1;
+  justify-self: start;
+}
+
+.typing {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  align-self: start;
+  width: max-content;
+  visibility: hidden;
+}
+
+.typing i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--z-wa-ink) 45%, transparent);
+}
+
+@keyframes m-rise {
+  from { opacity: 0; transform: translateY(var(--m-rise)); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes m-pop {
+  from { opacity: 0; transform: translateY(8px) scale(.94); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes m-slide {
+  from { opacity: 0; transform: translateX(26px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes m-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes m-dot {
+  0%, 60%, 100% { transform: translateY(0); opacity: .45; }
+  30% { transform: translateY(-3px); opacity: 1; }
+}
+
+@keyframes m-typing {
+  0% { opacity: 0; visibility: visible; }
+  12%, 80% { opacity: 1; visibility: visible; }
+  100% { opacity: 0; visibility: hidden; }
+}
+
+@keyframes m-drift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(-60px, 40px, 0) scale(1.12); }
+}
+
+@keyframes m-glow {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--z-success) 40%, transparent); }
+  50% { box-shadow: 0 0 0 6px transparent; }
+}
+
+.motion .hero::before {
+  animation: m-drift 14s ease-in-out infinite alternate;
+}
+
+/* Hero copy enters in sequence. */
+.motion .hero h1,
+.motion .hero .lead,
+.motion .hero__actions,
+.motion .hero__notes {
+  animation: m-rise var(--m-reveal) var(--m-ease) both;
+}
+
+.motion .hero .lead { animation-delay: 90ms; }
+.motion .hero__actions { animation-delay: 180ms; }
+.motion .hero__notes { animation-delay: 270ms; }
+
+.motion .hero .mock-stage {
+  animation: m-rise 1000ms var(--m-ease) 200ms both;
+}
+
+/* The chat plays out: customer, assistant, customer, typing, assistant. */
+.motion .hero .mock__chat > .bubble {
+  animation: m-pop 520ms var(--m-ease) both;
+}
+
+.motion .hero .mock__chat > .bubble:nth-child(1) { animation-delay: 700ms; }
+.motion .hero .mock__chat > .bubble:nth-child(2) { animation-delay: 1400ms; }
+.motion .hero .mock__chat > .bubble:nth-child(3) { animation-delay: 2100ms; }
+
+.motion .hero .typing {
+  animation: m-typing 1100ms ease 2600ms both;
+}
+
+.motion .hero .typing i {
+  animation: m-dot 900ms ease-in-out infinite;
+}
+
+.motion .hero .typing i:nth-child(2) { animation-delay: 150ms; }
+.motion .hero .typing i:nth-child(3) { animation-delay: 300ms; }
+
+.motion .hero .bubble-swap > .bubble:last-child {
+  animation: m-pop 520ms var(--m-ease) 3550ms both;
+}
+
+/* The order lands on the right as the chat completes. */
+.motion .hero .mock__side > * {
+  animation: m-slide 700ms var(--m-ease) both;
+}
+
+.motion .hero .mock__side > :nth-child(1) { animation-delay: 2300ms; }
+.motion .hero .mock__side > :nth-child(2) { animation-delay: 3900ms; }
+.motion .hero .mock__side > :nth-child(3) { animation-delay: 4400ms; }
+
+.motion .hero .mock-steps i.on {
+  transform-origin: left;
+  animation: m-fill 600ms var(--m-ease) both;
+}
+
+.motion .hero .mock-steps i.on:nth-child(1) { animation-delay: 2700ms; }
+.motion .hero .mock-steps i.on:nth-child(2) { animation-delay: 4100ms; }
+
+.motion .hero .pill--success i {
+  animation: m-glow 2400ms ease-in-out 4600ms infinite;
+}
+
+/* Scroll reveal: one pattern, staggered within each group. */
+.js [data-reveal] {
+  opacity: 0;
+  transform: translateY(var(--m-rise));
+  transition:
+    opacity var(--m-reveal) var(--m-ease) calc(var(--i, 0) * 80ms),
+    transform var(--m-reveal) var(--m-ease) calc(var(--i, 0) * 80ms);
+}
+
+.js [data-reveal].is-in {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mock,
+  .feature-card:hover,
+  .contact-card:hover,
+  .steps li:hover,
+  .btn:hover .icon,
+  .tile {
+    transform: none !important;
+  }
+
+  .btn--primary::after {
+    display: none;
+  }
+}

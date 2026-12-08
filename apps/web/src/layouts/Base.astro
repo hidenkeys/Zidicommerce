@@ -4,6 +4,7 @@ import "../../../../packages/shared/src/zidi-tokens.css";
 import "../styles/site.css";
 import Header from "../components/Header.astro";
 import Footer from "../components/Footer.astro";
+import Motion from "../components/Motion.astro";
 import { SITE_DESCRIPTION, SITE_NAME } from "../config";
 interface Props { title?: string; description?: string; noindex?: boolean }
 const { title, description = SITE_DESCRIPTION, noindex = false } = Astro.props;
@@ -32,11 +33,13 @@ const ogImage = new URL("/og.png", Astro.site);
     <meta name="twitter:title" content={fullTitle} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
+    <script is:inline>if(!matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("motion");</script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
     <Header />
     <main id="main"><slot /></main>
     <Footer />
+    <Motion />
   </body>
 </html>

@@ -1,0 +1,86 @@
+---
+/** Page motion: scroll reveals, header state and hero tilt. Content stays visible without JS or with reduced motion. */
+---
+<script>
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const root = document.documentElement;
+
+  // Header gains depth once the page scrolls.
+  const header = document.querySelector<HTMLElement>(".site-header");
+  const onScroll = () => header?.classList.toggle("is-scrolled", window.scrollY > 8);
+  onScroll();
+  window.addEventListener("scroll", onScroll, { passive: true });
+
+  if (!reduce) {
+    const groups = [
+      ".section-head",
+      ".page-hero .wrap > *",
+      ".facts > div",
+      ".steps > li",
+      ".feature-grid > *",
+      ".roles > div",
+      ".split > *",
+      ".plans > *",
+      ".contact-grid > *",
+      ".faq > details",
+      ".cta-band",
+      ".prose > *",
+    ];
+    const targets = document.querySelectorAll<HTMLElement>(groups.join(","));
+    targets.forEach((el) => {
+      if (el.closest(".hero")) return;
+      const siblings = el.parentElement ? Array.from(el.parentElement.children) : [el];
+      el.style.setProperty("--i", String(Math.min(siblings.indexOf(el), 6)));
+      el.dataset.reveal = "";
+    });
+    // Reveal anything that has reached the viewport, including elements a fast scroll or
+    // an anchor jump carried past, so nothing can stay hidden.
+    let pending = Array.from(targets).filter((el) => el.dataset.reveal !== undefined);
+    const reveal = (el: HTMLElement) => {
+      el.classList.add("is-in");
+      // Hand the element back to its own transitions once it has arrived.
+      const delay = 820 + Number(el.style.getPropertyValue("--i") || 0) * 80 + 120;
+      window.setTimeout(() => {
+        el.classList.remove("is-in");
+        delete el.dataset.reveal;
+      }, delay);
+    };
+    const check = () => {
+      const line = window.innerHeight * 0.92;
+      pending = pending.filter((el) => {
+        if (el.getBoundingClientRect().top > line) return true;
+        reveal(el);
+        return false;
+      });
+      if (!pending.length) {
+        window.removeEventListener("scroll", check);
+        window.removeEventListener("resize", check);
+      }
+    };
+    window.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("resize", check, { passive: true });
+    root.classList.add("js");
+    check();
+
+    // Gentle pointer tilt on the hero product mock (fine pointers only).
+    const mock = document.querySelector<HTMLElement>(".hero .mock");
+    if (mock && window.matchMedia("(pointer: fine)").matches) {
+      const stage = mock.parentElement!;
+      let frame = 0;
+      stage.addEventListener("pointermove", (event) => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => {
+          const r = stage.getBoundingClientRect();
+          const x = (event.clientX - r.left) / r.width - 0.5;
+          const y = (event.clientY - r.top) / r.height - 0.5;
+          mock.style.setProperty("--tilt-x", `${(-y * 4).toFixed(2)}deg`);
+          mock.style.setProperty("--tilt-y", `${(x * 5).toFixed(2)}deg`);
+        });
+      });
+      stage.addEventListener("pointerleave", () => {
+        mock.style.setProperty("--tilt-x", "0deg");
+        mock.style.setProperty("--tilt-y", "0deg");
+      });
+    }
+  }
+</script>

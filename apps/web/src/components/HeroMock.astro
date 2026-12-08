@@ -2,7 +2,7 @@
 /** Product illustration in HTML/CSS. Sample content only; no real customers or results. */
 import Icon from "./Icon.astro";
 ---
-<div class="mock" role="img" aria-label="Illustration: a customer orders on WhatsApp, the order appears in Zidi, and a teammate can take over the chat.">
+<div class="mock-stage"><div class="mock" role="img" aria-label="Illustration: a customer orders on WhatsApp, the order appears in Zidi, and a teammate can take over the chat.">
   <div class="mock__phone" aria-hidden="true">
     <div class="mock__phone-head">
       <span class="mock__avatar"><Icon name="Store" size={16} /></span>
@@ -15,7 +15,10 @@ import Icon from "./Icon.astro";
         <div class="bubble__choices"><span>Pickup</span><span>Delivery</span></div>
       </div>
       <div class="bubble bubble--out">Delivery please</div>
-      <div class="bubble">Great. Here's your order summary and a secure payment link.</div>
+      <div class="bubble-swap">
+        <div class="bubble typing"><i></i><i></i><i></i></div>
+        <div class="bubble">Great. Here's your order summary and a secure payment link.</div>
+      </div>
     </div>
   </div>
   <div class="mock__side" aria-hidden="true">
@@ -42,4 +45,4 @@ import Icon from "./Icon.astro";
       <span><strong>Handoff ready</strong>A teammate can take over the chat any time.</span>
     </div>
   </div>
-</div>
+</div></div>
