@@ -333,7 +333,7 @@ func (s *Service) CompleteEmbeddedSignup(ctx context.Context, actor auth.Current
 		if detail.Connection.Environment != channelplatform.EnvironmentSandbox ||
 			input.WhatsAppBusinessAccountID != s.embeddedConfig.SandboxWABAID ||
 			input.PhoneNumberID != s.embeddedConfig.SandboxPhoneID {
-			return EmbeddedSignupCompletion{}, httperror.BadRequest("Select the designated sandbox WhatsApp account and phone number")
+			return EmbeddedSignupCompletion{}, httperror.BadRequest(fmt.Sprintf("Select the designated sandbox WhatsApp account and phone number (Meta returned account %s, phone %s)", input.WhatsAppBusinessAccountID, input.PhoneNumberID))
 		}
 		override = &webhookSubscriptionOverride{
 			CallbackURL: s.publicURL + webhookPath,
