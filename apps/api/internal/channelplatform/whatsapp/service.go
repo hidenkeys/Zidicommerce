@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"sort"
@@ -286,7 +287,7 @@ func (s *Service) ResolveByPhoneNumberID(ctx context.Context, phoneNumberID stri
 	}
 	var configuration Configuration
 	if err := s.db.WithContext(ctx).Where("phone_number_id = ?", phoneNumberID).First(&configuration).Error; err != nil {
-		return Configuration{}, channelplatform.ChannelConnection{}, mapNotFound(err, "WhatsApp channel identity not found")
+		return Configuration{}, channelplatform.ChannelConnection{}, mapNotFound(err, fmt.Sprintf("WhatsApp channel identity not found (phone number ID %s)", phoneNumberID))
 	}
 	var connection channelplatform.ChannelConnection
 	if err := s.db.WithContext(ctx).Where("id = ? AND organization_id = ? AND provider = ? AND status IN ?", configuration.ConnectionID, configuration.OrganizationID, Provider, inboundReadyStatuses).First(&connection).Error; err != nil {
